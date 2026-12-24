@@ -1,0 +1,174 @@
+import '@fontsource-variable/inter'
+import '@fontsource-variable/montserrat'
+
+import type { FormField, SiteForm } from './form-model'
+
+import { loadForm, RequestError, submitForm } from './api'
+import { LINKS } from './config'
+import { CHOICE_SENDS, kindOf, labelOf, matchOption, problemWith, sortFields, toCells } from './form-model'
+import './style.css'
+
+const $ = <T extends HTMLElement>(selector: string): T => document.querySelector<T>(selector)!
+const formElement = $<HTMLFormElement>('#request')
+const fieldsBox = $('#request-fields')
+const status = $('#request-status')
+const advisorInput = $<HTMLInputElement>('#advisor-input')
+
+let fields: FormField[] = []
+let topic = ''
+let details = ''
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: Array<Node | string>): HTMLElementTagNameMap[K] => {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children)
+  return node
+}
+const control = (field: FormField) => document.getElementById(`f-${field.id}`) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+const answerOf = (field: FormField): string | boolean => {
+  const input = control(field)
+  return input instanceof HTMLInputElement && input.type === 'checkbox' ? input.checked : input.value
+}
+
+function renderField(field: FormField): HTMLElement {
+  const kind = kindOf(field)!
+  const id = `f-${field.id}`
+  const mark = field.isRequired ? el('span', { className: 'required', textContent: ' (required)' }) : ''
+  const error = el('p', { className: 'error', hidden: true, id: `${id}-error` })
+  let input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+  if (kind === 'select') {
+    input = el('select', {}, el('option', { textContent: 'Select…', value: '' }))
+    for (const o of [...field.options].sort((a, b) => a.position - b.position)) {
+      input.append(el('option', { textContent: o.label ?? o.value, value: CHOICE_SENDS === 'id' ? o.id : o.value }))
+    }
+  } else if (kind === 'textarea') input = el('textarea', { rows: 5 })
+  else {
+    input = el('input', { type: kind })
+    const guess = { email: 'email', tel: 'tel' }[kind as string] ?? (/name/iu.test(labelOf(field)) ? 'name' : /company|organi[sz]ation/iu.test(labelOf(field)) ? 'organization' : '')
+    if (guess) input.setAttribute('autocomplete', guess)
+  }
+  input.id = id
+  input.setAttribute('aria-describedby', error.id)
+  if (field.isRequired) input.setAttribute('aria-required', 'true')
+  input.addEventListener('change', () => { if (!error.hidden) showProblem(field) })
+  const label = el('label', { htmlFor: id }, labelOf(field), mark)
+  return kind === 'checkbox'
+    ? el('div', { className: 'field check' }, input, label, error)
+    : el('div', { className: `field ${kind}` }, label, input, error)
+}
+
+function showProblem(field: FormField): boolean {
+  const problem = problemWith(field, answerOf(field))
+  const error = document.getElementById(`f-${field.id}-error`)!
+  error.textContent = problem ?? ''
+  error.hidden = problem === null
+  control(field).setAttribute('aria-invalid', String(problem !== null))
+  return problem === null
+}
+
+/** Carries the advisor's topic and question into the request form without overwriting typed text. */
+function prefill(): void {
+  const choice = fields.find((f) => kindOf(f) === 'select')
+  const text = fields.find((f) => kindOf(f) === 'textarea')
+  if (choice && topic) {
+    const match = matchOption(topic, choice.options)
+    if (match) control(choice).value = CHOICE_SENDS === 'id' ? match.id : match.value
+  }
+  if (text && details) {
+    const box = control(text)
+    if (box.value === '' || box.dataset.prefilled === box.value) { box.value = details; box.dataset.prefilled = details }
+  }
+}
+
+function showForm(form: SiteForm): void {
+  if (!form.isOpen) { showUnavailable('Requests are closed at the moment.'); return }
+  const usable = sortFields(form.fields).filter((f) => kindOf(f) !== null && !f.isMultiple)
+  const missing = form.fields.filter((f) => f.isRequired && !usable.includes(f))
+  if (missing.length > 0) {
+    console.error('Unsupported required fields', missing.map(labelOf))
+    showUnavailable('The request form is not available right now.')
+    return
+  }
+  fields = usable
+  fieldsBox.replaceChildren(...fields.map(renderField))
+  $('#request-send').hidden = false
+  prefill()
+}
+
+function showUnavailable(message: string): void {
+  const retry = el('button', { className: 'button outline', textContent: 'Try again', type: 'button' })
+  retry.addEventListener('click', () => void start())
+  fieldsBox.replaceChildren(el('div', { className: 'notice' },
+    el('p', {}, `${message} You can also write to `, el('a', { href: 'mailto:contact@axiona-hub.com', textContent: 'contact@axiona-hub.com' }), '.'), retry))
+  $('#request-send').hidden = true
+}
+
+async function start(): Promise<void> {
+  fieldsBox.replaceChildren(el('p', { className: 'loading', textContent: 'Loading the form…' }))
+  try { showForm(await loadForm()) } catch { showUnavailable('The request form could not load.') }
+}
+
+formElement.addEventListener('submit', (event) => {
+  event.preventDefault()
+  const send = $<HTMLButtonElement>('#request-send')
+  if (send.disabled) return
+  const invalid = fields.filter((field) => !showProblem(field))
+  if (invalid[0]) { control(invalid[0]).focus(); return }
+  send.disabled = true
+  send.textContent = 'Sending…'
+  status.textContent = ''
+  void (async () => {
+    try {
+      await submitForm(toCells(fields, new Map(fields.map((f) => [f.id, answerOf(f)]))))
+      const done = el('div', { className: 'success', tabIndex: -1 }, el('h3', { textContent: 'Your request was sent' }), el('p', { textContent: 'Our team will get back to you with a clear scope and next steps.' }))
+      formElement.replaceChildren(done)
+      done.focus()
+    } catch (error) {
+      status.textContent = error instanceof RequestError ? error.message : 'Something went wrong. Please try again.'
+      send.disabled = false
+      send.textContent = 'Send Request'
+    }
+  })()
+})
+
+const goTo = (selector: string): void => {
+  $(selector).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}
+
+document.addEventListener('click', (event) => {
+  const target = (event.target as Element).closest<HTMLElement>('[data-ask], [data-focus-advisor], #advisor-more')
+  if (!target) return
+  if (target.id === 'advisor-more') {
+    const extra = $('#advisor-extra')
+    extra.hidden = !extra.hidden
+    target.setAttribute('aria-expanded', String(!extra.hidden))
+    return
+  }
+  event.preventDefault()
+  if (target.dataset.ask) {
+    topic = target.dataset.ask
+    advisorInput.value = target.dataset.text ?? `I would like help with ${topic}.`
+  }
+  goTo('#advisor')
+  advisorInput.focus({ preventScroll: true })
+})
+
+$<HTMLFormElement>('#advisor-form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  details = advisorInput.value.trim()
+  if (details === '') { advisorInput.focus(); return }
+  prefill()
+  goTo('#contact')
+  const first = fields[0]
+  if (first) control(first).focus({ preventScroll: true })
+})
+
+for (const item of document.querySelectorAll<HTMLElement>('[data-link]')) {
+  const href = LINKS[item.dataset.link ?? '']
+  if (!href) continue
+  const link = el('a', { className: item.className, href })
+  link.append(...item.childNodes)
+  if (/^https?:/u.test(href)) link.rel = 'noopener'
+  item.replaceWith(link)
+}
+
+void start()
