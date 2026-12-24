@@ -1,7 +1,7 @@
 /** Public settings of the site. */
 export const FORM_ID: string = import.meta.env.VITE_FORM_ID || '01a2a455-3998-765c-b096-ed4656a044bd'
-/** Iradable public API, for example https://www.iradable.com/public/graphql */
-export const API_URL: string = import.meta.env.VITE_API_URL || '/public/graphql'
+/** Iradable public API, for example https://www.iradable.com/graphql */
+export const API_URL: string = import.meta.env.VITE_API_URL || '/graphql'
 /** Publishable key (irapk_...). It is public and only works on the websites listed for it. */
 export const API_KEY: string = import.meta.env.VITE_IRADABLE_KEY || ''
 export const CAP_ENDPOINT: string = import.meta.env.VITE_CAP_ENDPOINT || ''
