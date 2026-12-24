@@ -1,6 +1,6 @@
 import type { Cell, SiteForm } from './form-model'
 
-import { API_PATH, CAP_ENDPOINT, FORM_ID } from './config'
+import { API_KEY, API_URL, CAP_ENDPOINT, FORM_ID } from './config'
 
 /** Message is safe to show to a visitor. */
 export class RequestError extends Error {}
@@ -8,9 +8,10 @@ export class RequestError extends Error {}
 async function call<T>(query: string, variables: Record<string, unknown>): Promise<T> {
   let response: Response
   try {
-    response = await fetch(API_PATH, {
-      body: JSON.stringify({ persisted: true, query, variables }),
-      headers: { 'content-type': 'application/json', 'x-iradable-csrf': '1' },
+    response = await fetch(API_URL, {
+      body: JSON.stringify({ query, variables }),
+      headers: { 'content-type': 'application/json', 'x-iradable-key': API_KEY },
+      credentials: 'omit',
       method: 'POST',
       signal: AbortSignal.timeout(20_000),
     })
