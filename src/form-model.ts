@@ -8,6 +8,8 @@ export interface FormField {
   label: string | null
   name: string
   options: FormOption[]
+  /** Hint text for the control. Only the built-in fallback form sets this; server fields never carry it. */
+  placeholder?: string
   position: number
 }
 export interface SiteForm { fields: FormField[]; id: string; isOpen: boolean; name: string | null }
@@ -29,7 +31,7 @@ export function kindOf(field: FormField): Kind | null {
   if (type !== 'string' && type !== 'text') return null
   if (/e-?mail/u.test(label)) return 'email'
   if (/phone|mobile|\btel\b/u.test(label)) return 'tel'
-  return /details|message|description|comment/u.test(label) ? 'textarea' : 'text'
+  return /details|message|description|comment|brief/u.test(label) ? 'textarea' : 'text'
 }
 
 const RANK: Record<Kind, number> = { text: 0, email: 1, tel: 2, number: 3, date: 3, select: 4, textarea: 5, checkbox: 6 }

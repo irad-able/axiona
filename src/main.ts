@@ -17,6 +17,8 @@ const advisorInput = $<HTMLInputElement>('#advisor-input')
 let fields: FormField[] = []
 let topic = ''
 let details = ''
+/** True while the built-in fallback form is shown (the backend did not answer); submitting it sends email instead of an API request. */
+let fallbackMode = false
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: Array<Node | string>): HTMLElementTagNameMap[K] => {
   const node = Object.assign(document.createElement(tag), props)
@@ -44,6 +46,29 @@ const displayOf = (field: FormField): string => {
 const emailLink = (entries: ReadonlyArray<readonly [string, string]>, text: string): HTMLAnchorElement =>
   el('a', { href: mailtoHref(CONTACT_EMAIL, entries), textContent: text })
 
+const choice = (label: string, position: number) => ({ id: label, label, value: label, position })
+
+/**
+ * The original "Discuss Your Project" fields, rebuilt locally so the section still shows a working
+ * form when the backend does not respond. Submitting it opens the visitor's mail client with these
+ * answers prefilled (see the submit handler); the server form above is used whenever it loads.
+ */
+const FALLBACK_FIELDS: FormField[] = [
+  { dataType: 'STRING', id: 'fallback-full-name', isMultiple: false, isRequired: true, label: 'Full Name', name: 'Full Name', options: [], placeholder: 'Karim Benali', position: 0 },
+  { dataType: 'STRING', id: 'fallback-work-email', isMultiple: false, isRequired: true, label: 'Work Email', name: 'Work Email', options: [], placeholder: 'name@company.com', position: 1 },
+  { dataType: 'STRING', id: 'fallback-organization', isMultiple: false, isRequired: false, label: 'Organization', name: 'Organization', options: [], placeholder: 'Company or Institution', position: 2 },
+  {
+    dataType: 'ENUM', id: 'fallback-focus-area', isMultiple: false, isRequired: false, label: 'Focus Area', name: 'Focus Area', position: 3,
+    options: [
+      choice('Conferences & Forums', 0), choice('Exhibitions & Trade Fairs', 1), choice('Executive Workshops', 2),
+      choice('Executive Networking', 3), choice('Team-Building', 4), choice('Product Launches & Inaugurations', 5),
+      choice('Business Consulting', 6), choice('Research & Strategy', 7), choice('Training & Capacity Building', 8),
+      choice('Marketing & Brand Identity', 9), choice('Digital & AI Solutions', 10),
+    ],
+  },
+  { dataType: 'TEXT', id: 'fallback-project-brief', isMultiple: false, isRequired: true, label: 'Project Brief', name: 'Project Brief', options: [], placeholder: 'Expected date, audience size, or strategic objectives…', position: 4 },
+]
+
 function renderField(field: FormField): HTMLElement {
   const kind = kindOf(field)!
   const id = `f-${field.id}`
@@ -62,6 +87,7 @@ function renderField(field: FormField): HTMLElement {
     if (guess) input.setAttribute('autocomplete', guess)
   }
   input.id = id
+  if (field.placeholder && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) input.placeholder = field.placeholder
   input.setAttribute('aria-describedby', error.id)
   if (field.isRequired) input.setAttribute('aria-required', 'true')
   input.addEventListener('change', () => { if (!error.hidden) showProblem(field) })
@@ -104,22 +130,38 @@ function showForm(form: SiteForm): void {
     return
   }
   fields = usable
+  fallbackMode = false
   fieldsBox.replaceChildren(...fields.map(renderField))
-  $('#request-send').hidden = false
+  const send = $<HTMLButtonElement>('#request-send')
+  send.hidden = false
+  send.textContent = 'Send Request'
   prefill()
 }
 
-function showUnavailable(message: string): void {
+function showUnavailable(message: string, withFallbackForm = false): void {
   const retry = el('button', { className: 'button outline', textContent: 'Try again', type: 'button' })
   retry.addEventListener('click', () => void start())
-  fieldsBox.replaceChildren(el('div', { className: 'notice' },
-    el('p', {}, `${message} You can also write to `, emailLink(details === '' ? [] : [['Project details', details]], CONTACT_EMAIL), '.'), retry))
-  $('#request-send').hidden = true
+  const notice = el('div', { className: 'notice' },
+    el('p', {}, `${message} You can also write to `, emailLink(details === '' ? [] : [['Project details', details]], CONTACT_EMAIL), '.'), retry)
+  if (!withFallbackForm) {
+    fallbackMode = false
+    fieldsBox.replaceChildren(notice)
+    $('#request-send').hidden = true
+    return
+  }
+  fields = FALLBACK_FIELDS
+  fallbackMode = true
+  fieldsBox.replaceChildren(notice, ...fields.map(renderField))
+  const send = $<HTMLButtonElement>('#request-send')
+  send.hidden = false
+  send.textContent = 'Submit Brief'
+  prefill()
 }
 
 async function start(): Promise<void> {
   fieldsBox.replaceChildren(el('p', { className: 'loading', textContent: 'Loading the form…' }))
-  try { showForm(await loadForm()) } catch { showUnavailable('The request form could not load.') }
+  status.textContent = ''
+  try { showForm(await loadForm()) } catch { showUnavailable('The request form could not load.', true) }
 }
 
 formElement.addEventListener('submit', (event) => {
@@ -128,6 +170,12 @@ formElement.addEventListener('submit', (event) => {
   if (send.disabled) return
   const invalid = fields.filter((field) => !showProblem(field))
   if (invalid[0]) { control(invalid[0]).focus(); return }
+  if (fallbackMode) {
+    const entries = fields.map((field): readonly [string, string] => [labelOf(field), displayOf(field)])
+    status.replaceChildren('Your email app should open with this request ready to send. If it did not, you can ', emailLink(entries, 'send this request by email'), ' instead.')
+    window.location.href = mailtoHref(CONTACT_EMAIL, entries)
+    return
+  }
   send.disabled = true
   send.textContent = 'Sending…'
   status.textContent = ''

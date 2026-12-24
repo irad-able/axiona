@@ -33,7 +33,7 @@ Type the password only into the dashboard. Do not put it in this repository, in 
 
 Send one request, then check that the row is in the sheet with the right **Service interest**, and that the email arrives. If the request is refused because of the service, change `CHOICE_SENDS` in `src/form-model.ts` from `'id'` to `'value'`.
 
-If the backend does not respond - the form cannot load, or sending fails - the visitor is offered a `mailto:` link to `VITE_CONTACT_EMAIL` (default `contact@axiona-hub.com`) with the typed answers already filled in as the email subject/body, for the visitor's own mail client to send.
+If the backend does not respond, the section never dead-ends. When the form cannot load, a built-in copy of the original "Discuss Your Project" fields (Full Name, Work Email, Organization, Focus Area, Project Brief) is shown instead of an error-only box; submitting it opens the visitor's mail client with the answers prefilled to `VITE_CONTACT_EMAIL` (default `contact@axiona-hub.com`), and a "Try again" button reloads the server form. When the server form loads but sending fails, the same prefilled `mailto:` link is offered next to the error. The server form is used whenever it responds.
 
 ## Going live
 

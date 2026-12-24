@@ -13,6 +13,7 @@ const all = [
 test('fields get the right control and a sensible order', () => {
   assert.deepEqual(sortFields(all).map((f) => `${f.label}:${kindOf(f)}`), ['Full name:text', 'Email:email', 'Phone:tel', 'Company / Organization:text', 'Service interest:select', 'Project details:textarea', 'I agree to be contacted about my request:checkbox'])
   assert.equal(kindOf(field('CV', 'FILE')), null)
+  assert.equal(kindOf(field('Project Brief', 'TEXT')), 'textarea')
 })
 test('answers become cells and empty ones are left out', () => {
   assert.deepEqual(toCells(all, new Map<string, string | boolean>([['Email', ' a@b.co '], ['Phone', ' '], ['I agree to be contacted about my request', true]])), [
