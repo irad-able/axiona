@@ -4,8 +4,8 @@ import '@fontsource-variable/montserrat'
 import type { FormField, SiteForm } from './form-model'
 
 import { loadForm, RequestError, submitForm } from './api'
-import { LINKS } from './config'
-import { CHOICE_SENDS, kindOf, labelOf, matchOption, problemWith, sortFields, toCells } from './form-model'
+import { CONTACT_EMAIL, LINKS } from './config'
+import { CHOICE_SENDS, kindOf, labelOf, mailtoHref, matchOption, problemWith, sortFields, toCells } from './form-model'
 import './style.css'
 
 const $ = <T extends HTMLElement>(selector: string): T => document.querySelector<T>(selector)!
@@ -28,6 +28,21 @@ const answerOf = (field: FormField): string | boolean => {
   const input = control(field)
   return input instanceof HTMLInputElement && input.type === 'checkbox' ? input.checked : input.value
 }
+
+/** What a visitor typed, in words a mail reader can understand (choice labels, not internal ids). */
+const displayOf = (field: FormField): string => {
+  const answer = answerOf(field)
+  if (typeof answer === 'boolean') return answer ? 'Yes' : 'No'
+  if (kindOf(field) === 'select') {
+    const option = field.options.find((o) => (CHOICE_SENDS === 'id' ? o.id : o.value) === answer)
+    return option?.label ?? option?.value ?? answer
+  }
+  return answer.trim()
+}
+
+/** The mailto: fallback for when the backend does not respond; carries the typed answers along. */
+const emailLink = (entries: ReadonlyArray<readonly [string, string]>, text: string): HTMLAnchorElement =>
+  el('a', { href: mailtoHref(CONTACT_EMAIL, entries), textContent: text })
 
 function renderField(field: FormField): HTMLElement {
   const kind = kindOf(field)!
@@ -98,7 +113,7 @@ function showUnavailable(message: string): void {
   const retry = el('button', { className: 'button outline', textContent: 'Try again', type: 'button' })
   retry.addEventListener('click', () => void start())
   fieldsBox.replaceChildren(el('div', { className: 'notice' },
-    el('p', {}, `${message} You can also write to `, el('a', { href: 'mailto:contact@axiona-hub.com', textContent: 'contact@axiona-hub.com' }), '.'), retry))
+    el('p', {}, `${message} You can also write to `, emailLink(details === '' ? [] : [['Project details', details]], CONTACT_EMAIL), '.'), retry))
   $('#request-send').hidden = true
 }
 
@@ -123,7 +138,9 @@ formElement.addEventListener('submit', (event) => {
       formElement.replaceChildren(done)
       done.focus()
     } catch (error) {
-      status.textContent = error instanceof RequestError ? error.message : 'Something went wrong. Please try again.'
+      const message = error instanceof RequestError ? error.message : 'Something went wrong. Please try again.'
+      const entries = fields.map((field): readonly [string, string] => [labelOf(field), displayOf(field)])
+      status.replaceChildren(`${message} You can also `, emailLink(entries, 'send this request by email'), ' instead.')
       send.disabled = false
       send.textContent = 'Send Request'
     }

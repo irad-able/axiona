@@ -33,6 +33,8 @@ Type the password only into the dashboard. Do not put it in this repository, in 
 
 Send one request, then check that the row is in the sheet with the right **Service interest**, and that the email arrives. If the request is refused because of the service, change `CHOICE_SENDS` in `src/form-model.ts` from `'id'` to `'value'`.
 
+If the backend does not respond - the form cannot load, or sending fails - the visitor is offered a `mailto:` link to `VITE_CONTACT_EMAIL` (default `contact@axiona-hub.com`) with the typed answers already filled in as the email subject/body, for the visitor's own mail client to send.
+
 ## Going live
 
 - The live site calls `/_iradable/graphql` on its own address. That route comes with Iradable static app hosting (`iradable-static-apps.zip`), which still has to be added to the platform.

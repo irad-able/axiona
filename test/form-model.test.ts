@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { type FormField, kindOf, matchOption, problemWith, sortFields, toCells } from '../src/form-model.ts'
+import { type FormField, kindOf, mailtoHref, matchOption, problemWith, sortFields, toCells } from '../src/form-model.ts'
 
 const field = (label: string, dataType: string, extra: Partial<FormField> = {}): FormField => ({ dataType, id: label, isMultiple: false, isRequired: true, label, name: label, options: [], position: 0, ...extra })
 const all = [
@@ -23,6 +23,13 @@ test('required, consent and email checks', () => {
   assert.match(problemWith(all[1]!, false)!, /tick/)
   assert.match(problemWith(all[2]!, 'nope')!, /valid email/)
   assert.equal(problemWith(all[4]!, ''), null)
+})
+test('the email fallback carries the answers in a mailto link', () => {
+  assert.equal(
+    mailtoHref('contact@axiona-hub.com', [['Full name', 'A B'], ['Email', ' '], ['Project details', 'Event & catering']]),
+    'mailto:contact@axiona-hub.com?subject=AXIONA%20project%20request&body=Full%20name%3A%20A%20B%0AProject%20details%3A%20Event%20%26%20catering',
+  )
+  assert.equal(mailtoHref('contact@axiona-hub.com', []), 'mailto:contact@axiona-hub.com?subject=AXIONA%20project%20request')
 })
 test('a service only preselects a clear match', () => {
   const o = (label: string) => ({ id: label, label, position: 0, value: label })

@@ -44,6 +44,18 @@ export function sortFields(fields: readonly FormField[]): FormField[] {
   return [...fields].sort((a, b) => rank(a) - rank(b) || a.position - b.position)
 }
 
+/**
+ * A mailto: link (https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/Creating_links#email_links)
+ * prefilled with the typed answers, for when the backend does not respond. The browser opens the
+ * visitor's own mail client with subject and body already filled in; nothing is sent by the site.
+ * Empty answers are left out.
+ */
+export function mailtoHref(email: string, entries: ReadonlyArray<readonly [label: string, value: string]>): string {
+  const subject = 'AXIONA project request'
+  const body = entries.filter(([, value]) => value.trim() !== '').map(([label, value]) => `${label}: ${value}`).join('\n')
+  return `mailto:${email}?subject=${encodeURIComponent(subject)}${body === '' ? '' : `&body=${encodeURIComponent(body)}`}`
+}
+
 /** Builds the answers. Empty optional answers are left out. */
 export function toCells(fields: readonly FormField[], answers: ReadonlyMap<string, string | boolean>): Cell[] {
   return fields.flatMap((field): Cell[] => {
