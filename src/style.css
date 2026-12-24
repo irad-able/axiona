@@ -114,6 +114,8 @@ h1 span { display: block; color: var(--light); }
 .error, #request-status { color: #a4211b; font-size: 15px; margin-top: 6px; }
 #request-send { margin-top: 18px; }
 #request-send[hidden] { display: none; }
+.email-note { color: var(--muted); font-size: 15px; margin-top: 14px; }
+.email-note a { text-decoration: underline; }
 .notice { display: grid; gap: 16px; justify-items: start; }
 .success { text-align: center; padding: 28px 0; }
 .success h3 { font-size: 24px; margin-bottom: 8px; }

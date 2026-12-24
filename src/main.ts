@@ -3,7 +3,7 @@ import '@fontsource-variable/montserrat'
 
 import type { FormField, SiteForm } from './form-model'
 
-import { loadForm, RequestError, submitForm } from './api'
+import { loadForm, submitForm } from './api'
 import { CONTACT_EMAIL, LINKS } from './config'
 import { CHOICE_SENDS, kindOf, labelOf, mailtoHref, matchOption, problemWith, sortFields, toCells } from './form-model'
 import './style.css'
@@ -12,6 +12,7 @@ const $ = <T extends HTMLElement>(selector: string): T => document.querySelector
 const formElement = $<HTMLFormElement>('#request')
 const fieldsBox = $('#request-fields')
 const status = $('#request-status')
+const emailNote = $('#request-email-note')
 const advisorInput = $<HTMLInputElement>('#advisor-input')
 
 let fields: FormField[] = []
@@ -45,6 +46,12 @@ const displayOf = (field: FormField): string => {
 /** The mailto: fallback for when the backend does not respond; carries the typed answers along. */
 const emailLink = (entries: ReadonlyArray<readonly [string, string]>, text: string): HTMLAnchorElement =>
   el('a', { href: mailtoHref(CONTACT_EMAIL, entries), textContent: text })
+
+/** The friendly line at the bottom of the form, shown instead of any error message. */
+const showEmailNote = (entries: ReadonlyArray<readonly [string, string]>): void => {
+  emailNote.replaceChildren('In case of any issues, you can use our email directly: ', emailLink(entries, CONTACT_EMAIL), '.')
+  emailNote.hidden = false
+}
 
 const choice = (label: string, position: number) => ({ id: label, label, value: label, position })
 
@@ -135,32 +142,37 @@ function showForm(form: SiteForm): void {
   const send = $<HTMLButtonElement>('#request-send')
   send.hidden = false
   send.textContent = 'Send Request'
+  emailNote.hidden = true
   prefill()
 }
 
 function showUnavailable(message: string, withFallbackForm = false): void {
-  const retry = el('button', { className: 'button outline', textContent: 'Try again', type: 'button' })
-  retry.addEventListener('click', () => void start())
-  const notice = el('div', { className: 'notice' },
-    el('p', {}, `${message} You can also write to `, emailLink(details === '' ? [] : [['Project details', details]], CONTACT_EMAIL), '.'), retry)
   if (!withFallbackForm) {
+    const retry = el('button', { className: 'button outline', textContent: 'Try again', type: 'button' })
+    retry.addEventListener('click', () => void start())
     fallbackMode = false
-    fieldsBox.replaceChildren(notice)
+    emailNote.hidden = true
+    fieldsBox.replaceChildren(el('div', { className: 'notice' },
+      el('p', {}, `${message} You can also write to `, emailLink(details === '' ? [] : [['Project details', details]], CONTACT_EMAIL), '.'), retry))
     $('#request-send').hidden = true
     return
   }
+  // Backend unreachable: no error is shown. The form itself is the fallback,
+  // and the note under the button points straight at our email.
   fields = FALLBACK_FIELDS
   fallbackMode = true
-  fieldsBox.replaceChildren(notice, ...fields.map(renderField))
+  fieldsBox.replaceChildren(...fields.map(renderField))
   const send = $<HTMLButtonElement>('#request-send')
   send.hidden = false
   send.textContent = 'Submit Brief'
+  showEmailNote(details === '' ? [] : [['Project details', details]])
   prefill()
 }
 
 async function start(): Promise<void> {
   fieldsBox.replaceChildren(el('p', { className: 'loading', textContent: 'Loading the form…' }))
   status.textContent = ''
+  emailNote.hidden = true
   try { showForm(await loadForm()) } catch { showUnavailable('The request form could not load.', true) }
 }
 
@@ -172,6 +184,7 @@ formElement.addEventListener('submit', (event) => {
   if (invalid[0]) { control(invalid[0]).focus(); return }
   if (fallbackMode) {
     const entries = fields.map((field): readonly [string, string] => [labelOf(field), displayOf(field)])
+    emailNote.hidden = true
     status.replaceChildren('Your email app should open with this request ready to send. If it did not, you can ', emailLink(entries, 'send this request by email'), ' instead.')
     window.location.href = mailtoHref(CONTACT_EMAIL, entries)
     return
@@ -186,9 +199,9 @@ formElement.addEventListener('submit', (event) => {
       formElement.replaceChildren(done)
       done.focus()
     } catch (error) {
-      const message = error instanceof RequestError ? error.message : 'Something went wrong. Please try again.'
+      console.error('Request failed', error)
       const entries = fields.map((field): readonly [string, string] => [labelOf(field), displayOf(field)])
-      status.replaceChildren(`${message} You can also `, emailLink(entries, 'send this request by email'), ' instead.')
+      showEmailNote(entries)
       send.disabled = false
       send.textContent = 'Send Request'
     }
