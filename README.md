@@ -66,4 +66,12 @@ Notes:
 
 ## The AI Advisor
 
-It is a guided start to the request form, not a chatbot: it carries the chosen service and the visitor's words into the form. The approved text promises "expert advice instantly", so change that line or connect a real assistant before launch.
+Clicking the sparkle icon next to "AXIONA AI Advisor" (or "Talk to AXIONA AI") opens a chat that runs a real LLM **locally in the visitor's browser** - no server, no API key - via [@browser-ai/wllama](https://www.browser-ai.dev/docs/ai-sdk-v7/wllama) with the Vercel AI SDK (`src/ai-advisor.ts`), defaulting to `ggml-org/Qwen3-0.6B-GGUF` (Q8_0, ~0.64 GB). The AI packages load lazily, but the model itself starts downloading in the background about 1.5 s after the page opens, so clicking the icon is usually instant; it is cached by the browser afterwards. The first generation on a CPU takes a while.
+
+Why wllama and not `@browser-ai/transformers-js`: that provider loads ONNX models, and GGUF models are not ONNX. The intended model, `prism-ml/Ternary-Bonsai-2-2B` (ternary Q2_0 GGUF), additionally cannot run correctly today: `@browser-ai/wllama` pins `@wllama/wllama@3.6.1`, whose llama.cpp predates the Hadamard runtime (upstream b11556+) its weights require - verified live on 2026-12-24 it loads but generates incoherent output, and the newer 4.1.0 WASM binary is ABI-incompatible with the provider's bundled glue. Point `VITE_AI_MODEL_ID` at the Bonsai GGUF (see `.env.example`) to retry once the provider moves past wllama 3.6.1; point it at any other `hf:<repo>/<file>.gguf` to swap models.
+
+Execution ladder (shown in the status line): WebGPU when available, else explicit WASM CPU (`n_gpu_layers: 0`, JSPI build or the provider's Asyncify compat build where JSPI is missing - Firefox always lands on CPU). If a GPU session fails to start, loading retries once on CPU. `?ai=cpu` in the page URL forces the CPU path. If WebAssembly itself is unavailable, the advisor reports it and the plain form + direct email remain.
+
+The system prompt (`SYSTEM_PROMPT` in `src/ai-advisor.ts`) grounds every answer in AXIONA-only context: the services, process, contact details, and hours published on this site. Anything outside that gets a polite redirect; the prompt forbids inventing prices, availability, or facts. A single tool, `fill_request_form`, carries whatever the visitor stated (name, work email, organization, closest service, project brief) into the request form - server form or fallback form - and the reply confirms what was filled and asks for the next missing required item.
+
+The chips and the one-line advisor input remain as the no-AI path: they carry the chosen service and the visitor's words into the form and scroll to it.

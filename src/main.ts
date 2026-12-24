@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter'
 import '@fontsource-variable/montserrat'
 
+import type { AdvisorSession, FormAnswers } from './ai-advisor'
 import type { FormField, SiteForm } from './form-model'
 
 import { loadForm, submitForm } from './api'
@@ -14,6 +15,14 @@ const fieldsBox = $('#request-fields')
 const status = $('#request-status')
 const emailNote = $('#request-email-note')
 const advisorInput = $<HTMLInputElement>('#advisor-input')
+const advisorOpen = $<HTMLButtonElement>('#advisor-open')
+const chatPanel = $('#advisor-chat')
+const chatForm = $<HTMLFormElement>('#advisor-chat-form')
+const chatInput = $<HTMLInputElement>('#advisor-chat-input')
+const chatSend = $<HTMLButtonElement>('#advisor-chat-send')
+const chatStop = $<HTMLButtonElement>('#advisor-chat-stop')
+const chatMessages = $('#advisor-messages')
+const chatStatus = $('#advisor-status')
 
 let fields: FormField[] = []
 let topic = ''
@@ -225,9 +234,12 @@ document.addEventListener('click', (event) => {
   if (target.dataset.ask) {
     topic = target.dataset.ask
     advisorInput.value = target.dataset.text ?? `I would like help with ${topic}.`
+    goTo('#advisor')
+    advisorInput.focus({ preventScroll: true })
+    return
   }
   goTo('#advisor')
-  advisorInput.focus({ preventScroll: true })
+  void openAdvisor()
 })
 
 $<HTMLFormElement>('#advisor-form').addEventListener('submit', (event) => {
@@ -240,6 +252,148 @@ $<HTMLFormElement>('#advisor-form').addEventListener('submit', (event) => {
   if (first) control(first).focus({ preventScroll: true })
 })
 
+/** Writes advisor-extracted answers into whichever form is on the page (server form or fallback). Returns the labels filled. */
+function applyAnswers(answers: FormAnswers): string[] {
+  const applied: string[] = []
+  const value = (v: string | undefined): string => v?.trim() ?? ''
+  const setText = (field: FormField, text: string): void => {
+    const input = control(field)
+    if (input instanceof HTMLSelectElement) return
+    input.value = text
+    showProblem(field)
+    applied.push(labelOf(field))
+  }
+  const nameField = fields.find((f) => kindOf(f) === 'text' && /name/iu.test(labelOf(f)))
+  const emailField = fields.find((f) => kindOf(f) === 'email')
+  const orgField = fields.find((f) => kindOf(f) === 'text' && /company|organi[sz]ation/iu.test(labelOf(f)))
+  const selectField = fields.find((f) => kindOf(f) === 'select')
+  const briefField = fields.find((f) => kindOf(f) === 'textarea')
+  if (nameField && value(answers.fullName)) setText(nameField, value(answers.fullName))
+  if (emailField && value(answers.workEmail)) setText(emailField, value(answers.workEmail))
+  if (orgField && value(answers.organization)) setText(orgField, value(answers.organization))
+  if (selectField && value(answers.focusArea)) {
+    const match = matchOption(value(answers.focusArea), selectField.options)
+    if (match) {
+      control(selectField).value = CHOICE_SENDS === 'id' ? match.id : match.value
+      topic = value(answers.focusArea)
+      showProblem(selectField)
+      applied.push(labelOf(selectField))
+    }
+  }
+  if (briefField && value(answers.projectBrief)) {
+    setText(briefField, value(answers.projectBrief))
+    details = value(answers.projectBrief)
+  }
+  return applied
+}
+
+let advisorSession: AdvisorSession | null = null
+let advisorPromise: Promise<AdvisorSession | null> | null = null
+let advisorBusy = false
+let advisorAbort: AbortController | null = null
+let advisorGreeted = false
+
+const addMessage = (role: 'user' | 'assistant', text: string): HTMLElement => {
+  const bubble = el('div', { className: `msg ${role}`, textContent: text })
+  chatMessages.append(bubble)
+  chatMessages.scrollTop = chatMessages.scrollHeight
+  return bubble
+}
+
+/** Loads the AI packages + model once. Shared by the page-load preload and by opening the panel. Resolves null when the browser cannot run it (a later open retries). */
+function ensureAdvisor(onStatus: (message: string) => void): Promise<AdvisorSession | null> {
+  advisorPromise ??= (async () => {
+    try {
+      const { createAdvisorSession } = await import('./ai-advisor')
+      const session = createAdvisorSession({
+        fill: applyAnswers,
+        onToolCall: () => { chatStatus.textContent = 'Filling your request form…' },
+      })
+      const mode = await session.ready(onStatus)
+      advisorSession = session
+      advisorOpen.title = 'AXIONA AI advisor ready — click to chat'
+      chatStatus.textContent = `AI advisor ready · ${mode} · runs locally in your browser; nothing is sent to a server.`
+      chatInput.disabled = false
+      chatSend.disabled = false
+      return session
+    } catch (error) {
+      console.error('AI advisor unavailable', error)
+      advisorPromise = null
+      return null
+    }
+  })()
+  return advisorPromise
+}
+
+/** Opens the advisor panel; if the background preload has not finished, waits for the same download. */
+async function openAdvisor(): Promise<void> {
+  chatPanel.hidden = false
+  advisorOpen.setAttribute('aria-expanded', 'true')
+  chatInput.focus({ preventScroll: true })
+  if (advisorSession) return
+  const session = await ensureAdvisor((message) => { chatStatus.textContent = message })
+  if (!session) {
+    chatStatus.textContent = `The AI advisor could not start in this browser. You can use the form below, or write to ${CONTACT_EMAIL}.`
+    advisorInput.focus({ preventScroll: true })
+    return
+  }
+  if (!advisorGreeted) {
+    advisorGreeted = true
+    addMessage('assistant', 'Hello, I am the AXIONA AI Advisor. Tell me about your event or project — your name, work email, and a few words about it — and I will fill the request form for you.')
+  }
+  chatInput.focus({ preventScroll: true })
+}
+
+advisorOpen.addEventListener('click', () => {
+  if (chatPanel.hidden) void openAdvisor()
+  else {
+    chatPanel.hidden = true
+    advisorOpen.setAttribute('aria-expanded', 'false')
+  }
+})
+
+chatStop.addEventListener('click', () => advisorAbort?.abort())
+
+chatForm.addEventListener('submit', (event) => {
+  event.preventDefault()
+  const text = chatInput.value.trim()
+  if (text === '' || advisorBusy || !advisorSession) return
+  chatInput.value = ''
+  advisorBusy = true
+  chatSend.disabled = true
+  chatStop.hidden = false
+  addMessage('user', text)
+  const bubble = addMessage('assistant', '')
+  const abort = new AbortController()
+  advisorAbort = abort
+  chatStatus.textContent = 'Thinking…'
+  void (async () => {
+    try {
+      const reply = await advisorSession!.send(text, (delta) => {
+        bubble.textContent += delta
+        chatMessages.scrollTop = chatMessages.scrollHeight
+      }, abort.signal)
+      if (reply.trim() === '') bubble.textContent = 'Tell me a little more about your project, or use the form below.'
+      // Safety net: an email address is unambiguous, so fill it even if the model skipped the tool.
+      const emailMatch = text.match(/[^\s@]+@[^\s@]+\.[^\s@]+/u)
+      if (emailMatch) applyAnswers({ workEmail: emailMatch[0].replace(/\.+$/u, '') })
+      chatStatus.textContent = 'Ready. Send the filled form in the Contact section when it looks right.'
+    } catch (error) {
+      console.error('AI advisor reply failed', error)
+      bubble.textContent = abort.signal.aborted
+        ? bubble.textContent || 'Stopped.'
+        : `Sorry, something went wrong. Please use the form below, or email ${CONTACT_EMAIL}.`
+      chatStatus.textContent = 'Ready.'
+    } finally {
+      advisorBusy = false
+      advisorAbort = null
+      chatSend.disabled = false
+      chatStop.hidden = true
+      chatInput.focus({ preventScroll: true })
+    }
+  })()
+})
+
 for (const item of document.querySelectorAll<HTMLElement>('[data-link]')) {
   const href = LINKS[item.dataset.link ?? '']
   if (!href) continue
@@ -250,3 +404,9 @@ for (const item of document.querySelectorAll<HTMLElement>('[data-link]')) {
 }
 
 void start()
+
+/** The model starts downloading in the background as soon as the page settles, so clicking the icon is instant. */
+setTimeout(() => {
+  chatStatus.textContent = 'Downloading the AI advisor in the background…'
+  void ensureAdvisor((message) => { chatStatus.textContent = message })
+}, 1500)

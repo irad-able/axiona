@@ -58,10 +58,23 @@ h1 span { display: block; color: var(--light); }
 .chips[hidden] { display: none; }
 .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 1px solid #5b4a30; border-radius: 99px; background: #25211b; color: #fff; font: 500 14px/1.2 'Inter Variable', 'Inter', sans-serif; text-decoration: none; cursor: pointer; }
 .chip:hover { border-color: var(--light); }
-#advisor-form { display: flex; gap: 6px; background: var(--ivory); border-radius: 99px; padding: 5px; }
-#advisor-form input { flex: 1; border: 0; background: none; padding: 10px 18px; font: inherit; color: var(--black); border-radius: 99px; }
-#advisor-form input::placeholder { color: #675f53; }
+#advisor-form, .advisor-chat-form { display: flex; gap: 6px; background: var(--ivory); border-radius: 99px; padding: 5px; }
+#advisor-form input, .advisor-chat-form input { flex: 1; border: 0; background: none; padding: 10px 18px; font: inherit; color: var(--black); border-radius: 99px; min-width: 0; }
+#advisor-form input::placeholder, .advisor-chat-form input::placeholder { color: #675f53; }
 #advisor-form button { padding: 0; width: 46px; font-size: 20px; }
+.advisor-open { display: inline-flex; padding: 2px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.advisor-open:hover { opacity: .75; }
+.advisor-open:focus-visible { outline: 2px solid var(--light); outline-offset: 2px; }
+.advisor-chat { display: grid; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #5b4a30; }
+.advisor-chat[hidden] { display: none; }
+.advisor-messages { display: grid; gap: 8px; max-height: 280px; overflow-y: auto; }
+.advisor-messages:empty { display: none; }
+.msg { max-width: 92%; padding: 10px 14px; border-radius: 14px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user { justify-self: end; background: var(--gold); color: var(--black); border-bottom-right-radius: 4px; }
+.msg.assistant { justify-self: start; background: #25211b; color: #f2ede3; border: 1px solid #5b4a30; border-bottom-left-radius: 4px; }
+.advisor .advisor-status { margin: 0; color: #cfc6b4; font-size: 13.5px; }
+.advisor-chat-form button { flex: none; }
+.advisor-stop { padding: 0 16px; border: 1px solid #5b4a30; border-radius: 99px; background: #25211b; color: #fff; font: 500 14px/1.2 'Inter Variable', 'Inter', sans-serif; cursor: pointer; }
 
 .ivory, .white { padding-block: clamp(64px, 8vw, 100px); text-align: center; position: relative; }
 .ivory { background: var(--ivory); }

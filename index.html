@@ -106,7 +106,7 @@
   <div class="wrap advisor" id="advisor">
     <img class="robot" src="/src/assets/robot.webp" alt="" width="388" height="620">
     <div>
-      <h2><img class="icon" src="/src/assets/i-spark.webp" alt="" width="30" height="30">AXIONA AI Advisor</h2>
+      <h2><button type="button" id="advisor-open" class="advisor-open" aria-label="Open the AXIONA AI advisor (runs locally in your browser)" aria-expanded="false" aria-controls="advisor-chat"><img class="icon" src="/src/assets/i-spark.webp" alt="" width="30" height="30" aria-hidden="true"></button>AXIONA AI Advisor</h2>
       <p>Your smart guide to discover the right services, plan your event, and get expert advice instantly.</p>
       <div class="chips">
         <button type="button" class="chip" data-ask="Corporate Events" data-text="I would like to plan a corporate event."><img class="icon" src="/src/assets/i-calendar.webp" alt="" width="20" height="20">Plan an Event</button>
@@ -121,6 +121,16 @@
         <button type="button" class="chip" data-ask="Digital &amp; AI Solutions" data-text="I would like a digital or AI solution."><img class="icon" src="/src/assets/i-digital.webp" alt="" width="20" height="20">Digital &amp; AI</button>
       </div>
       <form id="advisor-form"><label class="sr" for="advisor-input">Your event, business, or project</label><input id="advisor-input" type="text" maxlength="1000" autocomplete="off" placeholder="Tell us about your event, business, or project..."><button class="button gold" aria-label="Continue to the request form">→</button></form>
+      <div id="advisor-chat" class="advisor-chat" hidden>
+        <div id="advisor-messages" class="advisor-messages" aria-live="polite"></div>
+        <p id="advisor-status" class="advisor-status" role="status"></p>
+        <form id="advisor-chat-form" class="advisor-chat-form">
+          <label class="sr" for="advisor-chat-input">Ask the AXIONA AI advisor</label>
+          <input id="advisor-chat-input" type="text" maxlength="1000" autocomplete="off" placeholder="e.g. I need a conference in Tlemcen for 200 people" disabled>
+          <button id="advisor-chat-send" class="button gold" type="submit" disabled>Ask</button>
+          <button id="advisor-chat-stop" class="advisor-stop" type="button" hidden>Stop</button>
+        </form>
+      </div>
     </div>
   </div>
 </section>
