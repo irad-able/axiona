@@ -4,7 +4,7 @@ A static site for AXIONA Hub. Iradable provides three things: the **form**, the 
 
 ## Run it locally
 
-1. Run an Iradable backend that has `/public/graphql` (see External websites in its `docs/api.md`).
+1. Run the Iradable backend (see External websites in its `docs/api.md`).
 2. Create a publishable key for `http://localhost:31010` and put it in `.env` as `VITE_IRADABLE_KEY` (copy `.env.example`).
 3. Start the site:
 
@@ -45,7 +45,7 @@ The Iradable API must be public on the internet first: Vercel visitors cannot re
 
    | Name | Value |
    | --- | --- |
-   | `VITE_API_URL` | `https://YOUR-IRADABLE-DOMAIN/public/graphql` |
+   | `VITE_API_URL` | `https://YOUR-IRADABLE-DOMAIN/graphql` |
    | `VITE_IRADABLE_KEY` | the `irapk_` key |
    | `VITE_FORM_ID` | the form's id in the production database |
    | `VITE_CAP_ENDPOINT` | `https://YOUR-IRADABLE-DOMAIN/cap/SITE_KEY/` |
