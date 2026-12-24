@@ -1,4 +1,0 @@
-{
-  "AppForm": "query AppForm($id: ID!) { form(id: $id) { id name isOpen fields { id name label dataType isRequired isMultiple position options { id label value position } } } }",
-  "AppSubmitForm": "mutation AppSubmitForm($input: SubmitFormInput!) { submitForm(input: $input) }"
-}
