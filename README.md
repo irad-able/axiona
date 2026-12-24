@@ -39,6 +39,7 @@ If the backend does not respond - the form cannot load, or sending fails - the v
 
 - The live site calls `/_iradable/graphql` on its own address. That route comes with Iradable static app hosting (`iradable-static-apps.zip`), which still has to be added to the platform.
 - The production API requires its Cap security check. Set `VITE_CAP_ENDPOINT` to the public Cap URL including the site key, and allow the AXIONA domain in Cap. The Cap script also downloads files from cdn.jsdelivr.net.
+- SEO metadata (canonical, Open Graph, Twitter card, JSON-LD, web manifest) uses origin-relative URLs (`/`, `/og-image.webp`) so it follows whatever origin hosts the site; if the site is ever served under a subpath, update those URLs in `index.html`. The canonical/hreflang links carry a `vite-ignore` attribute: without it Vite tries to bundle `href="/"` as an asset (and fails the build). The social image is `public/og-image.webp` (a copy of the hero), kept at a stable path instead of a hashed build asset. The JSON-LD `Organization` mirrors the footer (email, Tlemcen address, Mon–Sun 9:00–18:00); the phone number is published in the footer but left out of the structured data until it is confirmed.
 
 ## Still needed from AXIONA
 

@@ -1,0 +1,14 @@
+{
+  "name": "AXIONA | Corporate Events & Business Solutions",
+  "short_name": "AXIONA",
+  "description": "From corporate events and exhibitions to business research, training, branding, and digital solutions. AXIONA Hub, Tlemcen, Algeria.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "minimal-ui",
+  "theme_color": "#121212",
+  "background_color": "#121212",
+  "icons": [
+    { "src": "/favicon.png", "sizes": "96x96", "type": "image/png" }
+  ]
+}
