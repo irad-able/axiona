@@ -115,6 +115,30 @@ function stripReasoningAndFences(text: string): string {
   return out
 }
 
+const REASONING_CUES = [
+  /thinking process\s*:/iu,
+  /let's (?:think|refine|analyze|analyse|calculate|draft)\b/iu,
+  /as per your instructions/iu,
+  /final check/iu,
+  /the prompt asks/iu,
+  /refining for flow/iu,
+  /analyze the request/iu,
+  /step \d+\s*:/iu,
+]
+
+/**
+ * True when the (fence/reasoning-stripped) text reads like the model's
+ * internal monologue rather than a reply to the visitor - e.g. prompt-primed
+ * reasoning that ran out of tokens before its closing tag, leaving a tail
+ * fragment like "…as per your instructions. Let's refine the solution…".
+ * Two or more distinct cues are required, so a normal answer that happens
+ * to say "let's plan" once is unaffected.
+ */
+export function looksLikeReasoning(text: string): boolean {
+  const stripped = stripReasoningAndFences(text)
+  return REASONING_CUES.filter((cue) => cue.test(stripped)).length >= 2
+}
+
 /** True when the raw reply degenerates into repetition (repeated substantive line, or a 6-word phrase three times). */
 export function hasRepetitionLoop(text: string): boolean {
   const stripped = stripReasoningAndFences(text)
@@ -139,6 +163,9 @@ export function visibleReplyText(text: string, holdPartial = true): string {
     const last = markers.at(-1)
     return last ? sanitizeLoop(out.slice(last.index).trimStart()) : ''
   }
+  // Primed reasoning with no closing tag yet (or never): hide it while it reads
+  // like internal monologue; a real final answer after </think> is unaffected.
+  if (looksLikeReasoning(out)) return ''
   out = sanitizeLoop(out)
   if (holdPartial) {
     const finalLower = out.toLowerCase()
@@ -398,7 +425,9 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
         temperature: usingMain ? 0.7 : 0.5,
         topP: usingMain ? 0.8 : 0.9,
         topK: 20,
-        maxOutputTokens: usingMain ? 384 : 160,
+        // Main cap is roomy so any primed reasoning can finish (and be stripped)
+        // instead of truncating mid-thought into a leaked fragment.
+        maxOutputTokens: usingMain ? 768 : 160,
         abortSignal: signal,
         providerOptions: { 'transformers-js': { enableThinking: false } },
         stopWhen: isStepCount(2),
@@ -450,6 +479,10 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
         reply = appliedLabels.length > 0
           ? confirmation(appliedLabels)
           : 'Hello! How can I help you with an AXIONA service today? Tell me about your event or project.'
+      }
+      // Nothing final survived stripping (e.g. reasoning ate the whole budget): generic reply.
+      if (reply === '' && appliedLabels.length === 0) {
+        reply = 'Hello! How can I help you with an AXIONA service today? Tell me about your event or project.'
       }
       if (appliedLabels.length > 0) hooks.onFormFilled?.()
       if (reply === '' && appliedLabels.length > 0) {

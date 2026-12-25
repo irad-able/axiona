@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { formAnswersSchema, hasRepetitionLoop, isModelCached, parseToolCall, SYSTEM_PROMPT, visibleReplyText } from '../src/ai-advisor.ts'
+import { formAnswersSchema, hasRepetitionLoop, isModelCached, looksLikeReasoning, parseToolCall, SYSTEM_PROMPT, visibleReplyText } from '../src/ai-advisor.ts'
 
 test('the advisor system prompt grounds answers in AXIONA only', () => {
   assert.match(SYSTEM_PROMPT, /AXIONA Hub/)
@@ -73,4 +73,9 @@ test('tool fences never reach the visible reply, even mid-stream', () => {
   assert.equal(hasRepetitionLoop(looping), true)
   assert.equal(hasRepetitionLoop('We offer conferences and exhibitions in Tlemcen. How many guests do you expect?'), false)
   assert.equal(visibleReplyText(looping, false), 'Start here now. what is the answer to the question what is the answer to the question ')
+  // Unfinished primed reasoning (no closing tag, token budget spent) must never reach the visitor.
+  const leaked = 'labeled as "100% correct" (as per your instructions).\nLet\'s refine the solution to be sure.'
+  assert.equal(looksLikeReasoning(leaked), true)
+  assert.equal(visibleReplyText(leaked, false), '')
+  assert.equal(looksLikeReasoning("Let's plan your conference - how many guests do you expect?"), false)
 })
