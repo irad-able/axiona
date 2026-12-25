@@ -81,15 +81,55 @@ function sanitizeLoop(value: string): string {
     if (seen.has(key) && end === lines.length) end = i
     seen.add(key)
   })
-  return lines.slice(0, end).join('\n')
+  const cutText = lines.slice(0, end).join('\n')
+  const repeatAt = repetitionCut(cutText)
+  return repeatAt === -1 ? cutText : cutText.slice(0, repeatAt)
 }
 
-export function visibleReplyText(text: string, holdPartial = true): string {
+/**
+ * Char index where a 6-word phrase occurs for the third time, or -1. Catches
+ * intra-line phrase loops ("What is the answer to the question: ..." repeated
+ * mid-sentence) that whole-line checks miss.
+ */
+function repetitionCut(value: string): number {
+  const words = [...value.matchAll(/\S+/gu)]
+    .map((m) => ({ word: m[0].toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/gu, ''), index: m.index }))
+    .filter((w) => w.word !== '')
+  const seen = new Map<string, number>()
+  for (let i = 0; i + 6 <= words.length; i++) {
+    const key = words.slice(i, i + 6).map((w) => w.word).join(' ')
+    const count = (seen.get(key) ?? 0) + 1
+    seen.set(key, count)
+    if (count === 3) return words[i]!.index
+  }
+  return -1
+}
+
+function stripReasoningAndFences(text: string): string {
   let out = text
     .replace(/<tool_call>[\s\S]*?<\/tool_call>/giu, '')
     .replace(/<think>[\s\S]*?<\/think>/giu, '')
   const strayClose = out.toLowerCase().indexOf('</think>')
   if (strayClose !== -1) out = out.slice(strayClose + '</think>'.length)
+  return out
+}
+
+/** True when the raw reply degenerates into repetition (repeated substantive line, or a 6-word phrase three times). */
+export function hasRepetitionLoop(text: string): boolean {
+  const stripped = stripReasoningAndFences(text)
+  if (repetitionCut(stripped) !== -1) return true
+  const seen = new Set<string>()
+  for (const line of stripped.split('\n')) {
+    const key = line.trim().toLowerCase()
+    if (key.length < 12) continue
+    if (seen.has(key)) return true
+    seen.add(key)
+  }
+  return false
+}
+
+export function visibleReplyText(text: string, holdPartial = true): string {
+  let out = stripReasoningAndFences(text)
   const lower = out.toLowerCase()
   const cuts = [lower.indexOf('<tool_call>'), lower.indexOf('<think>')].filter((i) => i !== -1)
   if (cuts.length > 0) out = out.slice(0, Math.min(...cuts))
@@ -370,6 +410,14 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
         }
       }
       let reply = cleaned
+      // The quick model sometimes degenerates into a repetition loop: replace it with a clean
+      // generic reply (or the deterministic confirmation) so neither the visitor nor the
+      // conversation history ever sees the loop.
+      if (!usingMain && hasRepetitionLoop(rawText)) {
+        reply = appliedLabels.length > 0
+          ? confirmation(appliedLabels)
+          : 'Hello! How can I help you with an AXIONA service today? Tell me about your event or project.'
+      }
       if (appliedLabels.length > 0) hooks.onFormFilled?.()
       if (reply === '' && appliedLabels.length > 0) {
         reply = confirmation(appliedLabels)
