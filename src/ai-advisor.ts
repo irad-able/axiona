@@ -41,101 +41,169 @@ export interface AdvisorHooks {
 }
 
 export interface AdvisorSession {
-  /** Loads the model when needed (with the GPU -> WASM CPU -> compat fallback ladder). Returns the execution mode. */
+  /** Loads the model when needed (WebGPU in a worker, with CPU and main-thread fallbacks). Returns the execution mode. */
   ready: (onStatus: (message: string) => void) => Promise<string>
   /** Sends one visitor message, streaming the reply through onDelta. Resolves with the full reply text. */
   send: (text: string, onDelta: (delta: string) => void, signal?: AbortSignal) => Promise<string>
 }
 
-type WllamaModule = typeof import('@browser-ai/wllama')
-type WllamaModel = ReturnType<WllamaModule['wllama']>
-
-const MODE_LABEL = (gpu: boolean, jspi: boolean): string =>
-  gpu ? 'WebGPU' : jspi ? 'WASM CPU' : 'WASM CPU (compat)'
+const FENCE_OPEN = '<tool_call>'
 
 /**
- * The in-browser advisor: Ternary-Bonsai-2 (GGUF) via browser-ai/wllama + Vercel AI SDK.
- * The AI SDK / provider packages are imported lazily, only when the visitor opens the advisor,
- * so the plain page never pays for them.
+ * The reply as the visitor should see it: tool-call fences removed.
+ * A fence that has not closed yet cuts the text there; with `holdPartial`
+ * (streaming) a trailing partial "<tool_call" prefix is also held back, so a
+ * fence split across chunks never flashes on screen.
+ */
+export function visibleReplyText(text: string, holdPartial = true): string {
+  const withoutBlocks = text.replace(/<tool_call>[\s\S]*?<\/tool_call>/gu, '')
+  const open = withoutBlocks.indexOf(FENCE_OPEN)
+  let out = open === -1 ? withoutBlocks : withoutBlocks.slice(0, open)
+  if (holdPartial) {
+    for (let n = Math.min(FENCE_OPEN.length - 1, out.length); n > 0; n--) {
+      if (out.endsWith(FENCE_OPEN.slice(0, n))) return out.slice(0, -n)
+    }
+  }
+  return out
+}
+
+/**
+ * Bonsai's chat template makes it emit tool calls as Qwen XML
+ * (<tool_call><function=name><parameter=k>value</parameter></function></tool_call>),
+ * but @browser-ai/transformers-js only parses JSON inside the fence. Parse the
+ * XML form here so the form still gets filled; returns null when there is none.
+ */
+export function parseXmlToolCall(text: string): FormAnswers | null {
+  const block = text.match(/<tool_call>\s*<function=([\w-]+)>([\s\S]*?)<\/function>\s*<\/tool_call>/u)
+  if (!block || block[1] !== 'fill_request_form') return null
+  const raw: Record<string, string> = {}
+  for (const match of block[2]!.matchAll(/<parameter=(\w+)>\s*([\s\S]*?)\s*<\/parameter>/gu)) {
+    raw[match[1]!] = match[2]!.trim()
+  }
+  const parsed = formAnswersSchema.safeParse(Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== '')))
+  return parsed.success ? parsed.data : null
+}
+
+type TransformersModule = typeof import('@browser-ai/transformers-js')
+type TransformersModel = ReturnType<TransformersModule['transformersJS']>
+
+const REQUIRED_ASK: Array<[keyof FormAnswers, string]> = [
+  ['fullName', 'your full name'],
+  ['workEmail', 'your work email'],
+  ['projectBrief', 'a few words about your project'],
+]
+
+/**
+ * The in-browser advisor: Ternary-Bonsai-2-2B via @browser-ai/transformers-js
+ * (Vercel AI SDK v7) - see config.ts for why the model id is an ONNX conversion
+ * of prism-ml's GGUF weights rather than the GGUF repo itself.
+ * The AI SDK / provider packages are imported lazily, only when the visitor
+ * opens the advisor, so the plain page never pays for them.
  *
- * Execution ladder: WebGPU when the browser has it; otherwise explicit WASM CPU
- * (n_gpu_layers: 0 - the faster JSPI build, or the provider's Asyncify compat build
- * where JSPI is missing, e.g. Safari; Firefox always lands on CPU). If a GPU session
- * fails to start, loading retries once on CPU. If even WASM is unavailable, ready()
- * rejects and the page falls back to the plain form + direct email.
+ * Execution ladder: WebGPU in a Web Worker first (the documented setup, and
+ * the 2-bit MatMulNBits ops this model needs are WebGPU ops), then WASM CPU
+ * in the worker, then WASM CPU on the main thread. `?ai=cpu` forces CPU.
+ * Every failed attempt terminates its worker before the next one starts.
  */
 export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
   // No system message in history: AI SDK v7 takes the system prompt via `instructions` (below).
   const history: ModelMessage[] = []
-  let model: WllamaModel | null = null
+  const known: FormAnswers = {}
+  let model: TransformersModel | null = null
   let mode = ''
 
-  const load = async (bw: WllamaModule, forceCpu: boolean, onStatus: (message: string) => void): Promise<WllamaModel> => {
-    const { AI_MODEL_ID, WLLAMA_WASM_URL } = await import('./config.ts')
-    // ?ai=cpu forces the WASM CPU path (support/diagnostics; also skips slow software-GPU stacks).
-    const cpuRequested = new URLSearchParams(globalThis.location?.search ?? '').get('ai') === 'cpu'
-    const gpu = !forceCpu && !cpuRequested && bw.checkWebGPU()
-    const candidate = bw.wllama(AI_MODEL_ID, {
-      loadParams: gpu ? { n_ctx: 4096 } : { n_ctx: 4096, n_gpu_layers: 0 },
-      ...(WLLAMA_WASM_URL ? { wasmPaths: { default: WLLAMA_WASM_URL } } : {}),
-    })
-    const availability = await candidate.availability()
-    if (availability === 'unavailable') throw new Error('This browser cannot run the AI model (no WebAssembly).')
-    if (availability === 'downloadable') {
-      onStatus('Downloading the AI model (about 550 MB, first time only)…')
-      await candidate.createSessionWithProgress((progress) => {
-        onStatus(`Downloading the AI model… ${Math.round(progress * 100)}%`)
+  const load = async (tj: TransformersModule, device: 'webgpu' | 'cpu', useWorker: boolean, onStatus: (message: string) => void): Promise<TransformersModel> => {
+    const { AI_MODEL_DTYPE, AI_MODEL_ID } = await import('./config.ts')
+    const worker = useWorker ? new Worker(new URL('./ai-worker.ts', import.meta.url), { type: 'module' }) : undefined
+    try {
+      const candidate = tj.transformersJS(AI_MODEL_ID, {
+        device,
+        // Free-form env override; the cast only narrows it for the compiler.
+        dtype: AI_MODEL_DTYPE as 'q2f16',
+        ...(worker ? { worker } : {}),
       })
+      onStatus('Downloading the AI model (about 810 MB, first time only)…')
+      await candidate.createSessionWithProgress((progress) => {
+        onStatus(progress >= 1 ? 'Loading the AI model…' : `Downloading the AI model… ${Math.round(progress * 100)}%`)
+      })
+      mode = device === 'webgpu' ? 'WebGPU' : 'WASM CPU'
+      return candidate
+    } catch (error) {
+      worker?.terminate()
+      throw error
     }
-    mode = MODE_LABEL(gpu, bw.checkJSPI())
-    return candidate
   }
 
   const ready = async (onStatus: (message: string) => void): Promise<string> => {
     if (model) return mode
-    const bw = await import('@browser-ai/wllama')
-    if (!bw.doesBrowserSupportWllama()) throw new Error('This browser cannot run the AI model (no WebAssembly).')
-    onStatus(bw.checkWebGPU() ? 'Loading the AI model on the GPU…' : 'WebGPU unavailable — loading on the CPU (WASM)…')
-    try {
-      model = await load(bw, false, onStatus)
-    } catch (error) {
-      if (!bw.checkWebGPU()) throw error
-      onStatus('GPU could not start — switching to the WASM CPU fallback…')
-      model = await load(bw, true, onStatus)
+    const tj = await import('@browser-ai/transformers-js')
+    if (!tj.doesBrowserSupportTransformersJS()) throw new Error('This browser cannot run the AI model (no WebGPU or WebAssembly).')
+    const cpuRequested = new URLSearchParams(globalThis.location?.search ?? '').get('ai') === 'cpu'
+    const hasGpu = typeof navigator !== 'undefined' && 'gpu' in navigator
+    const attempts: Array<{ device: 'webgpu' | 'cpu'; worker: boolean; note: string }> = []
+    if (hasGpu && !cpuRequested) attempts.push({ device: 'webgpu', worker: true, note: 'Loading the AI model on the GPU…' })
+    attempts.push({ device: 'cpu', worker: true, note: 'WebGPU unavailable — loading on the CPU (WASM)…' })
+    attempts.push({ device: 'cpu', worker: false, note: 'Loading the AI model on the CPU…' })
+    let lastError: unknown = null
+    for (const attempt of attempts) {
+      try {
+        onStatus(attempt.note)
+        model = await load(tj, attempt.device, attempt.worker, onStatus)
+        return mode
+      } catch (error) {
+        lastError = error
+      }
     }
-    return mode
+    throw lastError instanceof Error ? lastError : new Error('The AI model could not start in this browser.')
+  }
+
+  const remember = (answers: FormAnswers): void => {
+    for (const [key, value] of Object.entries(answers)) {
+      if (value) (known as Record<string, string>)[key] = value
+    }
+  }
+
+  /** Deterministic confirmation for the turn where the model only emitted the tool call and no words. */
+  const confirmation = (appliedLabels: string[]): string => {
+    const filled = `I've filled in ${appliedLabels.join(', ')} on the request form.`
+    const missing = REQUIRED_ASK.find(([key]) => !known[key]?.trim())
+    return missing
+      ? `${filled} Could you share ${missing[1]}?`
+      : `${filled} You can review everything and send the request in the Contact section below.`
   }
 
   const send = async (text: string, onDelta: (delta: string) => void, signal?: AbortSignal): Promise<string> => {
     if (!model) await ready(() => undefined)
     const { extractReasoningMiddleware, isStepCount, streamText, tool, wrapLanguageModel } = await import('ai')
     history.push({ role: 'user', content: text })
+    let filledViaTool = false
+    let appliedLabels: string[] = []
     // Keep <think> blocks out of the visible reply text.
     const wrapped = wrapLanguageModel({ model: model!, middleware: extractReasoningMiddleware({ tagName: 'think' }) })
     const result = streamText({
       model: wrapped,
       instructions: SYSTEM_PROMPT,
       messages: history,
-      // Qwen3 non-thinking sampling (thinking is off below): temp 0.6 / top_p 0.95 / top_k 20.
-      temperature: 0.6,
-      topP: 0.95,
+      // PrismML's non-thinking sampling for Bonsai 2 (thinking is off below);
+      // its presence penalty is not supported by this provider, so it is omitted.
+      temperature: 0.7,
+      topP: 0.8,
       topK: 20,
-      maxOutputTokens: 320,
+      maxOutputTokens: 384,
       abortSignal: signal,
-      providerOptions: { wllama: { enableThinking: false } },
-      // A 0.6B model's native tool-choice is unreliable (observed: it sometimes just lists the
-      // fields as text), so every turn must go through the tool; the schema is all-optional.
-      toolChoice: 'required',
-      stopWhen: isStepCount(3),
+      providerOptions: { 'transformers-js': { enableThinking: false } },
+      stopWhen: isStepCount(2),
       tools: {
         fill_request_form: tool({
           description: 'Fill the AXIONA request form fields with details the visitor stated. Call this whenever the visitor shares any name, email, organization, service interest, or project detail.',
           inputSchema: formAnswersSchema,
           execute: async (answers: FormAnswers) => {
             hooks.onToolCall?.()
-            const appliedFields = hooks.fill(answers)
+            filledViaTool = true
+            appliedLabels = hooks.fill(answers)
+            remember(answers)
             return {
-              appliedFields,
+              appliedFields: appliedLabels,
               instruction:
                 'Confirm those fields in one short sentence. If any required item (full name, work email, project brief) is still missing, ask for exactly that one item next.',
             }
@@ -143,8 +211,33 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
         }),
       },
     })
-    for await (const delta of result.textStream) onDelta(delta)
-    const reply = await result.text
+    // Stream only what the visitor should see; tool fences are parsed below, never shown.
+    let rawText = ''
+    let sent = 0
+    for await (const delta of result.textStream) {
+      rawText += delta
+      const visible = visibleReplyText(rawText)
+      if (visible.length > sent) {
+        onDelta(visible.slice(sent))
+        sent = visible.length
+      }
+    }
+    const cleaned = visibleReplyText(rawText, false).trim()
+    // The provider parses JSON fences only; Bonsai emits Qwen XML, which it
+    // hands back as plain text. Fill from that when the tool never ran.
+    if (!filledViaTool) {
+      const parsed = parseXmlToolCall(rawText)
+      if (parsed && Object.keys(parsed).length > 0) {
+        hooks.onToolCall?.()
+        appliedLabels = hooks.fill(parsed)
+        remember(parsed)
+      }
+    }
+    let reply = cleaned
+    if (reply === '' && appliedLabels.length > 0) {
+      reply = confirmation(appliedLabels)
+      onDelta(reply)
+    }
     history.push({ role: 'assistant', content: reply })
     return reply
   }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { formAnswersSchema, SYSTEM_PROMPT } from '../src/ai-advisor.ts'
+import { formAnswersSchema, parseXmlToolCall, SYSTEM_PROMPT, visibleReplyText } from '../src/ai-advisor.ts'
 
 test('the advisor system prompt grounds answers in AXIONA only', () => {
   assert.match(SYSTEM_PROMPT, /AXIONA Hub/)
@@ -18,4 +18,33 @@ test('form answers: every field optional, unknown keys rejected by shape', () =>
   assert.deepEqual(formAnswersSchema.parse({}), {})
   assert.deepEqual(formAnswersSchema.parse({ fullName: 'Karim Benali' }), { fullName: 'Karim Benali' })
   assert.equal(formAnswersSchema.safeParse({ fullName: 42 }).success, false)
+})
+
+const xmlCall = `<tool_call>
+<function=fill_request_form>
+<parameter=fullName>
+Karim Benali
+</parameter>
+<parameter=workEmail>karim@acme.dz</parameter>
+<parameter=focusArea>Conferences & Forums</parameter>
+</function>
+</tool_call>`
+
+test('the Qwen XML tool call Bonsai emits is parsed into form answers', () => {
+  assert.deepEqual(parseXmlToolCall(`Sure, filling it now. ${xmlCall}`), {
+    fullName: 'Karim Benali',
+    workEmail: 'karim@acme.dz',
+    focusArea: 'Conferences & Forums',
+  })
+  assert.equal(parseXmlToolCall('No tool call here.'), null)
+  assert.equal(parseXmlToolCall(xmlCall.replace('fill_request_form', 'other_tool')), null)
+})
+
+test('tool fences never reach the visible reply, even mid-stream', () => {
+  assert.equal(visibleReplyText(`Done. ${xmlCall} Anything else?`, false), 'Done.  Anything else?')
+  // Unclosed fence (still streaming): everything from the fence on is hidden.
+  assert.equal(visibleReplyText('Working… <tool_call><function=fill'), 'Working… ')
+  // A fence split across chunks: the partial tag is held back until it resolves.
+  assert.equal(visibleReplyText('Hello <tool_c'), 'Hello ')
+  assert.equal(visibleReplyText('Hello <tool_c', false), 'Hello <tool_c')
 })

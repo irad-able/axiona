@@ -36,5 +36,6 @@ test('a service only preselects a clear match', () => {
   const o = (label: string) => ({ id: label, label, position: 0, value: label })
   const options = [o('Corporate Events'), o('Training & Capacity Building'), o('Other')]
   assert.equal(matchOption('Corporate Events', options)?.label, 'Corporate Events')
+  assert.equal(matchOption('conference', [o('Conferences & Forums'), o('Other')])?.label, 'Conferences & Forums')
   assert.equal(matchOption('Marketing & Brand Identity', options), null)
 })

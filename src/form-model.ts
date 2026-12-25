@@ -79,7 +79,8 @@ export function problemWith(field: FormField, answer: string | boolean | undefin
   return null
 }
 
-const words = (text: string): Set<string> => new Set(text.toLowerCase().match(/[a-z]{4,}/gu) ?? [])
+/** Lowercase words of 4+ letters, lightly stemmed so "conference" matches "Conferences". */
+const words = (text: string): Set<string> => new Set((text.toLowerCase().match(/[a-z]{4,}/gu) ?? []).map((w) => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w)))
 /** Finds the choice that best matches a service title, or null when nothing clearly does. */
 export function matchOption(topic: string, options: readonly FormOption[]): FormOption | null {
   const wanted = words(topic)
