@@ -61,4 +61,7 @@ test('tool fences never reach the visible reply, even mid-stream', () => {
   // Plain-text "Thinking Process:" preamble: hidden until a final-answer marker, then only that segment shows.
   assert.equal(visibleReplyText('Thinking Process:\n1. step one'), '')
   assert.equal(visibleReplyText('Thinking Process:\n1. step one\n\n**Final Answer:** 10 seats per row', false), '**Final Answer:** 10 seats per row')
+  // Degenerate small-model loop guard: code fences end the reply, a repeated substantive line ends it too.
+  assert.equal(visibleReplyText('Intro sentence here.\n```python\nprint("loop")\n```\nmore code follows', false), 'Intro sentence here.\n')
+  assert.equal(visibleReplyText('First line here.\nSecond line here.\nFirst line here.\nThird line.', false), 'First line here.\nSecond line here.')
 })

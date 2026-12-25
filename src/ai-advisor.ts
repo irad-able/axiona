@@ -21,7 +21,7 @@ Rules:
 - For focusArea, copy the service name exactly from the context list above (for example "Conferences & Forums" or "Project & Data Research"). Never invent, translate, or reword a service name.
 - For projectBrief, write a short first-person brief from what the visitor said, including stated dates, audience size, place, or goals.
 - After filling the form, confirm in one short sentence what you filled in, and ask for the next missing required item. The required items are: full name, work email, project brief.
-- Keep replies short (two to four sentences), ask for one missing item at a time, and reply in the visitor's language.`
+- Keep replies short (two to four sentences), ask for one missing item at a time, and reply in the visitor's language. Never write code or code blocks.`
 
 /** What the fill_request_form tool can carry. Every field is optional: only what the visitor stated. */
 export const formAnswersSchema = z.object({
@@ -64,6 +64,26 @@ export interface AdvisorSession {
  * trailing partial tag prefix ("<tool_c", "<thi", ...) is also held back, so
  * nothing half-open ever flashes on screen.
  */
+/**
+ * Loop guard for degenerate small-model output: this advisor never legitimately
+ * emits code, so a code fence ends the reply; and a repeated substantive line
+ * ends it before the repeat (the classic small-model repetition loop, which
+ * otherwise runs to max tokens and poisons the conversation history).
+ */
+function sanitizeLoop(value: string): string {
+  const fence = value.indexOf('```')
+  const lines = (fence === -1 ? value : value.slice(0, fence)).split('\n')
+  const seen = new Set<string>()
+  let end = lines.length
+  lines.forEach((line, i) => {
+    const key = line.trim().toLowerCase()
+    if (key.length < 12) return
+    if (seen.has(key) && end === lines.length) end = i
+    seen.add(key)
+  })
+  return lines.slice(0, end).join('\n')
+}
+
 export function visibleReplyText(text: string, holdPartial = true): string {
   let out = text
     .replace(/<tool_call>[\s\S]*?<\/tool_call>/giu, '')
@@ -76,13 +96,15 @@ export function visibleReplyText(text: string, holdPartial = true): string {
   if (/^\s*thinking process\s*:/iu.test(out)) {
     const markers = [...out.matchAll(/(?:^|\n)[ \t]*\*{0,2}(?:final answer|final number|answer|result)\*{0,2}\s*:/giu)]
     const last = markers.at(-1)
-    return last ? out.slice(last.index).trimStart() : ''
+    return last ? sanitizeLoop(out.slice(last.index).trimStart()) : ''
   }
+  out = sanitizeLoop(out)
   if (holdPartial) {
+    const finalLower = out.toLowerCase()
     let hold = 0
     for (const tag of ['<tool_call>', '<think>', '</think>']) {
       for (let n = Math.min(tag.length - 1, out.length); n > 0; n--) {
-        if (lower.endsWith(tag.slice(0, n)) && n > hold) hold = n
+        if (finalLower.endsWith(tag.slice(0, n)) && n > hold) hold = n
       }
     }
     if (hold > 0) out = out.slice(0, -hold)
@@ -298,10 +320,12 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
         messages: history,
         // PrismML's non-thinking sampling for Bonsai 2 (thinking is off below);
         // its presence penalty is not supported by this provider, so it is omitted.
-        temperature: 0.7,
-        topP: 0.8,
+        // The quick 135M model gets tamer sampling and a shorter cap: at Bonsai's
+        // settings it hallucinates and can loop repetitively to max tokens.
+        temperature: usingMain ? 0.7 : 0.5,
+        topP: usingMain ? 0.8 : 0.9,
         topK: 20,
-        maxOutputTokens: 384,
+        maxOutputTokens: usingMain ? 384 : 160,
         abortSignal: signal,
         providerOptions: { 'transformers-js': { enableThinking: false } },
         stopWhen: isStepCount(2),
