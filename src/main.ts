@@ -308,9 +308,14 @@ function ensureAdvisor(onStatus: (message: string) => void): Promise<AdvisorSess
       const session = createAdvisorSession({
         fill: applyAnswers,
         onToolCall: () => { chatStatus.textContent = 'Filling your request form…' },
+        onMainModelReady: () => {
+          advisorOpen.classList.add('main-ready')
+          advisorOpen.title = 'AXIONA AI advisor ready (full model) — click to chat'
+        },
       })
       const mode = await session.ready(onStatus)
       advisorSession = session
+      advisorOpen.classList.add('ready')
       advisorOpen.title = 'AXIONA AI advisor ready — click to chat'
       chatStatus.textContent = `AI advisor ready · ${mode} · runs locally in your browser; nothing is sent to a server.`
       chatInput.disabled = false

@@ -38,6 +38,8 @@ export interface AdvisorHooks {
   /** Applies extracted answers to the page form. Returns the labels that were filled. */
   fill: (answers: FormAnswers) => string[]
   onToolCall?: () => void
+  /** Fired once the main (Bonsai) model has taken over from the quick model. */
+  onMainModelReady?: () => void
 }
 
 export interface AdvisorSession {
@@ -134,9 +136,7 @@ async function loadModel(
   const prepare = async (model: PreparedModel): Promise<void> => {
     if ((await model.availability()) === 'unavailable') throw new Error('This browser cannot run the AI model.')
     onStatus(downloadingText)
-    await model.createSessionWithProgress((progress) => {
-      onStatus(progress >= 1 ? 'Loading the AI model…' : `Downloading the AI model… ${Math.round(progress * 100)}%`)
-    })
+    await model.createSessionWithProgress()
   }
   const worker = makeWorker()
   try {
@@ -210,6 +210,7 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
         )
         if (inFlight === 0) terminateQuick()
         else retireQuick = true
+        hooks.onMainModelReady?.()
         statusListener?.(
           'Main AI model ready · Ternary-Bonsai-2-2B. ' +
             (persisted ? 'Both models are cached in this browser for your next visit.' : 'Answers now use the full model.'),

@@ -62,9 +62,14 @@ h1 span { display: block; color: var(--light); }
 #advisor-form input, .advisor-chat-form input { flex: 1; border: 0; background: none; padding: 10px 18px; font: inherit; color: var(--black); border-radius: 99px; min-width: 0; }
 #advisor-form input::placeholder, .advisor-chat-form input::placeholder { color: #675f53; }
 #advisor-form button { padding: 0; width: 46px; font-size: 20px; }
-.advisor-open { display: inline-flex; padding: 2px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.advisor-open { display: inline-flex; padding: 2px; border: 0; border-radius: 8px; background: none; cursor: pointer; position: relative; flex: none; }
 .advisor-open:hover { opacity: .75; }
 .advisor-open:focus-visible { outline: 2px solid var(--light); outline-offset: 2px; }
+/* Visible "model downloaded, chat ready" state on the sparkle icon (set in main.ts once loaded). */
+.advisor-open.ready { border-radius: 99px; box-shadow: inset 0 0 0 2px var(--gold); background: #2a2113; }
+.advisor-open.ready::after { content: ''; position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 99px; background: #4ade80; border: 2px solid #191714; }
+.advisor-open.main-ready { background: var(--gold); }
+.advisor-open.main-ready::after { background: #fff; }
 .advisor-chat { display: grid; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #5b4a30; }
 .advisor-chat[hidden] { display: none; }
 .advisor-messages { display: grid; gap: 8px; max-height: 280px; overflow-y: auto; }
