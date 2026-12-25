@@ -221,6 +221,21 @@ const goTo = (selector: string): void => {
   $(selector).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
 
+/** Set when the current chat turn scrolled to the form, so the chat submit handler does not pull focus back to the chat input. */
+let scrolledForFill = false
+
+/** Scrolls to the contact form after the AI filled it, and focuses the next required field that is still empty. */
+function scrollToForm(): void {
+  scrolledForFill = true
+  goTo('#contact')
+  const next = fields.find((f) => {
+    if (!f.isRequired) return false
+    const answer = answerOf(f)
+    return typeof answer === 'boolean' ? !answer : answer.trim() === ''
+  })
+  if (next) control(next).focus({ preventScroll: true })
+}
+
 document.addEventListener('click', (event) => {
   const target = (event.target as Element).closest<HTMLElement>('[data-ask], [data-focus-advisor], #advisor-more')
   if (!target) return
@@ -308,6 +323,7 @@ function ensureAdvisor(onStatus: (message: string) => void): Promise<AdvisorSess
       const session = createAdvisorSession({
         fill: applyAnswers,
         onToolCall: () => { chatStatus.textContent = 'Filling your request form…' },
+        onFormFilled: scrollToForm,
         onMainModelReady: () => {
           advisorOpen.classList.add('main-ready')
           advisorOpen.title = 'AXIONA AI advisor ready (full model) — click to chat'
@@ -363,6 +379,7 @@ chatForm.addEventListener('submit', (event) => {
   event.preventDefault()
   const text = chatInput.value.trim()
   if (text === '' || advisorBusy || !advisorSession) return
+  scrolledForFill = false
   chatInput.value = ''
   advisorBusy = true
   chatSend.disabled = true
@@ -381,7 +398,7 @@ chatForm.addEventListener('submit', (event) => {
       if (reply.trim() === '') bubble.textContent = 'Tell me a little more about your project, or use the form below.'
       // Safety net: an email address is unambiguous, so fill it even if the model skipped the tool.
       const emailMatch = text.match(/[^\s@]+@[^\s@]+\.[^\s@]+/u)
-      if (emailMatch) applyAnswers({ workEmail: emailMatch[0].replace(/\.+$/u, '') })
+      if (emailMatch && applyAnswers({ workEmail: emailMatch[0].replace(/\.+$/u, '') }).length > 0) scrollToForm()
       chatStatus.textContent = 'Ready. Send the filled form in the Contact section when it looks right.'
     } catch (error) {
       console.error('AI advisor reply failed', error)
@@ -394,7 +411,7 @@ chatForm.addEventListener('submit', (event) => {
       advisorAbort = null
       chatSend.disabled = false
       chatStop.hidden = true
-      chatInput.focus({ preventScroll: true })
+      if (!scrolledForFill) chatInput.focus({ preventScroll: true })
     }
   })()
 })

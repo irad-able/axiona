@@ -38,6 +38,8 @@ export interface AdvisorHooks {
   /** Applies extracted answers to the page form. Returns the labels that were filled. */
   fill: (answers: FormAnswers) => string[]
   onToolCall?: () => void
+  /** Fired after a turn that filled at least one form field, so the page can scroll to the form. */
+  onFormFilled?: () => void
   /** Fired once the main (Bonsai) model has taken over from the quick model. */
   onMainModelReady?: () => void
 }
@@ -318,6 +320,7 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
         }
       }
       let reply = cleaned
+      if (appliedLabels.length > 0) hooks.onFormFilled?.()
       if (reply === '' && appliedLabels.length > 0) {
         reply = confirmation(appliedLabels)
         onDelta(reply)
