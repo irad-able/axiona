@@ -329,14 +329,14 @@ function ensureAdvisor(onStatus: (message: string) => void): Promise<AdvisorSess
         onFormFilled: scrollToForm,
         onMainModelReady: () => {
           advisorOpen.classList.add('main-ready')
-          advisorOpen.title = 'AXIONA AI advisor ready (full model) — click to chat'
+          advisorOpen.title = 'AXIONA AI advisor ready — click to chat'
         },
       })
-      const mode = await session.ready(onStatus)
+      await session.ready(onStatus)
       advisorSession = session
       advisorOpen.classList.add('ready')
       advisorOpen.title = 'AXIONA AI advisor ready — click to chat'
-      chatStatus.textContent = `AI advisor ready · ${mode} · runs locally in your browser; nothing is sent to a server.`
+      chatStatus.textContent = 'AI advisor ready · runs locally in your browser; nothing is sent to a server.'
       chatInput.disabled = false
       chatSend.disabled = false
       // Automatically open the chat as soon as the model is available (unless the visitor closed it themselves).

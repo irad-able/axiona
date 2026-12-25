@@ -45,8 +45,8 @@ export interface AdvisorHooks {
 }
 
 export interface AdvisorSession {
-  /** Loads the quick model, then keeps downloading the main model in the background. Resolves with a short mode label. */
-  ready: (onStatus: (message: string) => void) => Promise<string>
+  /** Loads the quick model, then keeps downloading the main model in the background. */
+  ready: (onStatus: (message: string) => void) => Promise<void>
   /** Sends one visitor message (quick model until the main model is ready), streaming the reply through onDelta. Resolves with the full reply text. */
   send: (text: string, onDelta: (delta: string) => void, signal?: AbortSignal) => Promise<string>
 }
@@ -205,7 +205,6 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
   let quickPromise: Promise<LoadedModel> | null = null
   let mainPromise: Promise<void> | null = null
   let statusListener: ((message: string) => void) | null = null
-  let persisted = false
   let inFlight = 0
   let retireQuick = false
   /** Set once Bonsai has produced a successful reply; only then is the quick worker terminated. */
@@ -216,9 +215,9 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
   /** Ask the browser to keep origin storage (the model cache) across eviction pressure. Best effort. */
   const requestPersistence = async (): Promise<void> => {
     try {
-      persisted = typeof navigator !== 'undefined' && !!navigator.storage?.persist && (await navigator.storage.persist())
+      await navigator.storage?.persist()
     } catch {
-      persisted = false
+      // Persistent storage is best-effort only.
     }
   }
 
@@ -234,37 +233,32 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
       try {
         // config is dynamic-imported: it reads Vite's import.meta.env, which Node tests do not provide.
         const { AI_MODEL_DTYPE, AI_MODEL_ID } = await import('./config.ts')
-        main = await loadModel(AI_MODEL_ID, AI_MODEL_DTYPE, 'Downloading the main AI model (Ternary-Bonsai-2-2B, about 810 MB, first time only)…', (message) =>
+        main = await loadModel(AI_MODEL_ID, AI_MODEL_DTYPE, 'Downloading the AI advisor…', (message) =>
           statusListener?.(message),
         )
         retireQuick = true
         hooks.onMainModelReady?.()
-        statusListener?.(
-          'Main AI model ready · Ternary-Bonsai-2-2B. ' +
-            (persisted ? 'Both models are cached in this browser for your next visit.' : 'Answers now use the full model.'),
-        )
+        statusListener?.('AI advisor ready.')
       } catch (error) {
         console.error('Main AI model unavailable, keeping the quick model', error)
-        statusListener?.('The main AI model could not finish loading — the quick model stays available.')
       }
     })()
     return mainPromise
   }
 
-  const ready = async (onStatus: (message: string) => void): Promise<string> => {
+  const ready = async (onStatus: (message: string) => void): Promise<void> => {
     statusListener ??= onStatus
     if (!doesBrowserSupportTransformersJS()) throw new Error('This browser cannot run the AI model (no WebGPU or WebAssembly).')
     await requestPersistence()
     if (!quickPromise) {
       const { FAST_MODEL_DTYPE, FAST_MODEL_ID } = await import('./config.ts')
-      quickPromise = loadModel(FAST_MODEL_ID, FAST_MODEL_DTYPE, 'Downloading the quick AI model (about 120 MB, first time only)…', onStatus).catch((error) => {
+      quickPromise = loadModel(FAST_MODEL_ID, FAST_MODEL_DTYPE, 'Downloading the AI advisor…', onStatus).catch((error) => {
         quickPromise = null
         throw error
       })
     }
     quick = await quickPromise
     void loadMainInBackground()
-    return 'quick model · SmolLM2-135M'
   }
 
   const remember = (answers: FormAnswers): void => {
@@ -366,7 +360,6 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
         mainFailed = true
         main?.worker?.terminate()
         main = null
-        statusListener?.('The main AI model failed — continuing with the quick model.')
       }
       throw error
     } finally {
