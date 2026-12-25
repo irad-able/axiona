@@ -76,7 +76,17 @@ h1 span { display: block; color: var(--light); }
 .advisor-messages:empty { display: none; }
 .msg { max-width: 92%; padding: 10px 14px; border-radius: 14px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg.user { justify-self: end; background: var(--gold); color: var(--black); border-bottom-right-radius: 4px; }
-.msg.assistant { justify-self: start; background: #25211b; color: #f2ede3; border: 1px solid #5b4a30; border-bottom-left-radius: 4px; }
+.msg.assistant { justify-self: start; background: #25211b; color: #f2ede3; border: 1px solid #5b4a30; border-bottom-left-radius: 4px; white-space: normal; }
+.msg.assistant :where(p, ul, ol, blockquote, pre) { margin: .3em 0; }
+.msg.assistant > :first-child { margin-top: 0; }
+.msg.assistant > :last-child { margin-bottom: 0; }
+.msg.assistant ul, .msg.assistant ol { padding-left: 1.25em; }
+.msg.assistant a { color: var(--gold); text-underline-offset: 2px; }
+.msg.assistant code { font-size: .85em; background: #171410; padding: 1px 5px; border-radius: 5px; }
+.msg.assistant pre { background: #171410; padding: 10px; border-radius: 10px; overflow-x: auto; }
+.msg.assistant pre code { background: none; padding: 0; }
+.msg.assistant table { border-collapse: collapse; }
+.msg.assistant th, .msg.assistant td { border: 1px solid #5b4a30; padding: 4px 8px; }
 .advisor .advisor-status { margin: 0; color: #cfc6b4; font-size: 13.5px; }
 .advisor-chat-form button { flex: none; }
 .advisor-stop { padding: 0 16px; border: 1px solid #5b4a30; border-radius: 99px; background: #25211b; color: #fff; font: 500 14px/1.2 'Inter Variable', 'Inter', sans-serif; cursor: pointer; }

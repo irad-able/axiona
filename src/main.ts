@@ -4,6 +4,9 @@ import '@fontsource-variable/montserrat'
 import type { AdvisorSession, FormAnswers } from './ai-advisor'
 import type { FormField, SiteForm } from './form-model'
 
+import { renderHtml } from '@tanstack/markdown/html'
+import { createStreamingHtmlRenderer } from '@tanstack/markdown/html/streaming'
+
 import { loadForm, submitForm } from './api'
 import { CONTACT_EMAIL, LINKS } from './config'
 import { CHOICE_SENDS, kindOf, labelOf, mailtoHref, matchOption, problemWith, sortFields, toCells } from './form-model'
@@ -312,7 +315,9 @@ let advisorDismissed = false
 const ADVISOR_GREETING = 'Hello, I am the AXIONA AI Advisor. Tell me about your event or project — your name, work email, and a few words about it — and I will fill the request form for you.'
 
 const addMessage = (role: 'user' | 'assistant', text: string): HTMLElement => {
-  const bubble = el('div', { className: `msg ${role}`, textContent: text })
+  const bubble = el('div', { className: `msg ${role}` })
+  if (role === 'assistant') bubble.innerHTML = renderHtml(text)
+  else bubble.textContent = text
   chatMessages.append(bubble)
   chatMessages.scrollTop = chatMessages.scrollHeight
   return bubble
@@ -406,9 +411,16 @@ chatForm.addEventListener('submit', (event) => {
   chatStatus.textContent = 'Please wait…'
   void (async () => {
     try {
-      // Final response only: streamed deltas (which may carry reasoning or tool fences) are never shown.
-      const reply = await advisorSession!.send(text, () => {}, abort.signal)
-      bubble.textContent = reply.trim() === '' ? 'Tell me a little more about your project, or use the form below.' : reply
+      // Stream the final response only: the session strips reasoning and tool fences before any
+      // delta reaches here, and TanStack Markdown renders the accumulated text on each update.
+      const mdStream = createStreamingHtmlRenderer()
+      let streamed = ''
+      const reply = await advisorSession!.send(text, (delta) => {
+        streamed += delta
+        bubble.innerHTML = mdStream.render(streamed)
+        chatMessages.scrollTop = chatMessages.scrollHeight
+      }, abort.signal)
+      bubble.innerHTML = renderHtml(reply.trim() === '' ? 'Tell me a little more about your project, or use the form below.' : reply)
       chatMessages.scrollTop = chatMessages.scrollHeight
       // Safety net: an email address is unambiguous, so fill it even if the model skipped the tool.
       const emailMatch = text.match(/[^\s@]+@[^\s@]+\.[^\s@]+/u)
