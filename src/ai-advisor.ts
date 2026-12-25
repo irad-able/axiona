@@ -52,9 +52,15 @@ export interface AdvisorSession {
 }
 
 /**
- * The reply as the visitor should see it: tool-call fences and <think>
- * reasoning removed - only the final response text remains. A fence that has
- * not closed yet cuts the text there; with `holdPartial` (streaming) a
+ * The reply as the visitor should see it: tool-call fences and ALL model
+ * reasoning removed - only the final response text remains. Reasoning hides
+ * in three shapes, all stripped here:
+ * - a closed <think>...</think> block,
+ * - prompt-primed reasoning with no opening tag, ending at the first stray
+ *   </think> (everything through it is dropped; verified live with Bonsai),
+ * - a plain-text "Thinking Process:" preamble, kept hidden until a
+ *   final-answer marker appears, then only that segment is shown.
+ * An unclosed <think> cuts the text there; with `holdPartial` (streaming) a
  * trailing partial tag prefix ("<tool_c", "<thi", ...) is also held back, so
  * nothing half-open ever flashes on screen.
  */
@@ -62,12 +68,19 @@ export function visibleReplyText(text: string, holdPartial = true): string {
   let out = text
     .replace(/<tool_call>[\s\S]*?<\/tool_call>/giu, '')
     .replace(/<think>[\s\S]*?<\/think>/giu, '')
+  const strayClose = out.toLowerCase().indexOf('</think>')
+  if (strayClose !== -1) out = out.slice(strayClose + '</think>'.length)
   const lower = out.toLowerCase()
   const cuts = [lower.indexOf('<tool_call>'), lower.indexOf('<think>')].filter((i) => i !== -1)
   if (cuts.length > 0) out = out.slice(0, Math.min(...cuts))
+  if (/^\s*thinking process\s*:/iu.test(out)) {
+    const markers = [...out.matchAll(/(?:^|\n)[ \t]*\*{0,2}(?:final answer|final number|answer|result)\*{0,2}\s*:/giu)]
+    const last = markers.at(-1)
+    return last ? out.slice(last.index).trimStart() : ''
+  }
   if (holdPartial) {
     let hold = 0
-    for (const tag of ['<tool_call>', '<think>']) {
+    for (const tag of ['<tool_call>', '<think>', '</think>']) {
       for (let n = Math.min(tag.length - 1, out.length); n > 0; n--) {
         if (lower.endsWith(tag.slice(0, n)) && n > hold) hold = n
       }

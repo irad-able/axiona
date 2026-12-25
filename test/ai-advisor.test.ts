@@ -56,4 +56,9 @@ test('tool fences never reach the visible reply, even mid-stream', () => {
   assert.equal(visibleReplyText('<think>secret plan</think>Final answer.', false), 'Final answer.')
   assert.equal(visibleReplyText('Working <think>still thinking'), 'Working ')
   assert.equal(visibleReplyText('Hello <thi'), 'Hello ')
+  // Prompt-primed reasoning (no opening tag, as Bonsai emits): everything through the stray </think> is dropped.
+  assert.equal(visibleReplyText('steps 1-2-3</think>\n\nFinal answer here.', false), '\n\nFinal answer here.')
+  // Plain-text "Thinking Process:" preamble: hidden until a final-answer marker, then only that segment shows.
+  assert.equal(visibleReplyText('Thinking Process:\n1. step one'), '')
+  assert.equal(visibleReplyText('Thinking Process:\n1. step one\n\n**Final Answer:** 10 seats per row', false), '**Final Answer:** 10 seats per row')
 })
