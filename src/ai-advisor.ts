@@ -14,6 +14,7 @@ Answer ONLY from this context about AXIONA:
 - Business solutions: Project & Data Research; Training & Capacity Building; Marketing & Brand Identity; Digital & AI Solutions. Also: Business Consulting; Research & Strategy.
 - Our process: 1) Understand Your Need, 2) Scope & Plan, 3) Deliver & Coordinate, 4) Wrap Up & Follow Through.
 - Contact: email contact@axiona-hub.com, phone +213 555 123 456, open Monday to Sunday, 9:00 AM to 6:00 PM.
+- Common questions, answered from the context above: "What services does AXIONA offer?" -> name the events and business solutions above. "I need help planning a corporate event." (or any project) -> ask for their name, work email, and a few project details, then fill the form. "How does AXIONA work with clients?" -> Understand Your Need, Scope & Plan, Deliver & Coordinate, Wrap Up & Follow Through. "How can I contact AXIONA?" -> give the email, phone, and hours above.
 
 Rules:
 - If the visitor asks about anything outside this context (general knowledge, other companies, news, prices, discounts, availability, guarantees), politely say that is outside what you can help with, and steer back to AXIONA services or the contact email above. Never invent prices, dates, availability, or facts that are not in this context.
@@ -201,6 +202,26 @@ const REQUIRED_ASK: Array<[keyof FormAnswers, string]> = [
   ['projectBrief', 'a few words about your project'],
 ]
 
+/**
+ * Whether a model's ONNX weights are already in the browser Cache API
+ * (`transformers-cache`, where Transformers.js stores them keyed by the
+ * request URL for the default `main` revision) - i.e. downloaded on a
+ * previous visit. Checks the external-data file, falling back to the
+ * single-file variant.
+ */
+export async function isModelCached(modelId: string, dtype: string): Promise<boolean> {
+  try {
+    if (typeof caches === 'undefined') return false
+    const cache = await caches.open('transformers-cache')
+    for (const file of [`model_${dtype}.onnx_data`, `model_${dtype}.onnx`]) {
+      if (await cache.match(`https://huggingface.co/${modelId}/resolve/main/onnx/${file}`)) return true
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
 const cpuRequested = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('ai') === 'cpu'
 const makeWorker = (): Worker => new Worker(new URL('./ai-worker.ts', import.meta.url), { type: 'module' })
 
@@ -312,8 +333,20 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
     statusListener ??= onStatus
     if (!doesBrowserSupportTransformersJS()) throw new Error('This browser cannot run the AI model (no WebGPU or WebAssembly).')
     await requestPersistence()
+    const { AI_MODEL_DTYPE, AI_MODEL_ID, FAST_MODEL_DTYPE, FAST_MODEL_ID } = await import('./config.ts')
+    // First start: if the main model is already cached from a previous visit, use it
+    // directly and skip the quick model entirely.
+    if (await isModelCached(AI_MODEL_ID, AI_MODEL_DTYPE)) {
+      try {
+        main = await loadModel(AI_MODEL_ID, AI_MODEL_DTYPE, 'Loading the AI advisor…', onStatus)
+        hooks.onMainModelReady?.()
+        return
+      } catch (error) {
+        console.error('Cached main model failed to load, falling back to the quick model', error)
+        main = null
+      }
+    }
     if (!quickPromise) {
-      const { FAST_MODEL_DTYPE, FAST_MODEL_ID } = await import('./config.ts')
       quickPromise = loadModel(FAST_MODEL_ID, FAST_MODEL_DTYPE, 'Downloading the AI advisor…', onStatus).catch((error) => {
         quickPromise = null
         throw error

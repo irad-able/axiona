@@ -26,6 +26,7 @@ const chatSend = $<HTMLButtonElement>('#advisor-chat-send')
 const chatStop = $<HTMLButtonElement>('#advisor-chat-stop')
 const chatMessages = $('#advisor-messages')
 const chatStatus = $('#advisor-status')
+const chatChips = $('#advisor-chat-chips')
 
 let fields: FormField[] = []
 let topic = ''
@@ -395,6 +396,14 @@ advisorOpen.addEventListener('click', () => {
 
 chatStop.addEventListener('click', () => advisorAbort?.abort())
 
+/** One-click popular questions: fills the chat input and sends it through the normal submit path. */
+chatChips.addEventListener('click', (event) => {
+  const button = (event.target as Element).closest<HTMLButtonElement>('[data-chat-question]')
+  if (!button || advisorBusy || !advisorSession) return
+  chatInput.value = button.dataset.chatQuestion ?? ''
+  chatForm.requestSubmit()
+})
+
 chatForm.addEventListener('submit', (event) => {
   event.preventDefault()
   const text = chatInput.value.trim()
@@ -405,6 +414,7 @@ chatForm.addEventListener('submit', (event) => {
   chatSend.disabled = true
   chatStop.hidden = false
   addMessage('user', text)
+  chatChips.hidden = true
   const bubble = addMessage('assistant', '')
   const abort = new AbortController()
   advisorAbort = abort

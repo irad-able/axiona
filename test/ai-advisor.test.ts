@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { formAnswersSchema, hasRepetitionLoop, parseToolCall, SYSTEM_PROMPT, visibleReplyText } from '../src/ai-advisor.ts'
+import { formAnswersSchema, hasRepetitionLoop, isModelCached, parseToolCall, SYSTEM_PROMPT, visibleReplyText } from '../src/ai-advisor.ts'
 
 test('the advisor system prompt grounds answers in AXIONA only', () => {
   assert.match(SYSTEM_PROMPT, /AXIONA Hub/)
@@ -12,6 +12,10 @@ test('the advisor system prompt grounds answers in AXIONA only', () => {
   for (const service of ['Conferences & Forums', 'Exhibitions & Trade Fairs', 'Digital & AI Solutions']) {
     assert.ok(SYSTEM_PROMPT.includes(service), `prompt lists ${service}`)
   }
+})
+
+test('model cache check is false where the Cache API is unavailable (Node)', async () => {
+  assert.equal(await isModelCached('Mike0021/Ternary-Bonsai-2-2B-text-ONNX', 'q2f16'), false)
 })
 
 test('form answers: every field optional, unknown keys rejected by shape', () => {
