@@ -307,6 +307,9 @@ let advisorPromise: Promise<AdvisorSession | null> | null = null
 let advisorBusy = false
 let advisorAbort: AbortController | null = null
 let advisorGreeted = false
+/** Set when the visitor closes the chat panel themselves; the auto-open on model-ready then stays out of the way. */
+let advisorDismissed = false
+const ADVISOR_GREETING = 'Hello, I am the AXIONA AI Advisor. Tell me about your event or project — your name, work email, and a few words about it — and I will fill the request form for you.'
 
 const addMessage = (role: 'user' | 'assistant', text: string): HTMLElement => {
   const bubble = el('div', { className: `msg ${role}`, textContent: text })
@@ -336,6 +339,16 @@ function ensureAdvisor(onStatus: (message: string) => void): Promise<AdvisorSess
       chatStatus.textContent = `AI advisor ready · ${mode} · runs locally in your browser; nothing is sent to a server.`
       chatInput.disabled = false
       chatSend.disabled = false
+      // Automatically open the chat as soon as the model is available (unless the visitor closed it themselves).
+      if (!advisorDismissed) {
+        chatPanel.hidden = false
+        advisorOpen.setAttribute('aria-expanded', 'true')
+        if (!advisorGreeted) {
+          advisorGreeted = true
+          addMessage('assistant', ADVISOR_GREETING)
+        }
+        if (document.activeElement === document.body) chatInput.focus({ preventScroll: true })
+      }
       return session
     } catch (error) {
       console.error('AI advisor unavailable', error)
@@ -348,6 +361,7 @@ function ensureAdvisor(onStatus: (message: string) => void): Promise<AdvisorSess
 
 /** Opens the advisor panel; if the background preload has not finished, waits for the same download. */
 async function openAdvisor(): Promise<void> {
+  advisorDismissed = false
   chatPanel.hidden = false
   advisorOpen.setAttribute('aria-expanded', 'true')
   chatInput.focus({ preventScroll: true })
@@ -360,7 +374,7 @@ async function openAdvisor(): Promise<void> {
   }
   if (!advisorGreeted) {
     advisorGreeted = true
-    addMessage('assistant', 'Hello, I am the AXIONA AI Advisor. Tell me about your event or project — your name, work email, and a few words about it — and I will fill the request form for you.')
+    addMessage('assistant', ADVISOR_GREETING)
   }
   chatInput.focus({ preventScroll: true })
 }
@@ -368,6 +382,7 @@ async function openAdvisor(): Promise<void> {
 advisorOpen.addEventListener('click', () => {
   if (chatPanel.hidden) void openAdvisor()
   else {
+    advisorDismissed = true
     chatPanel.hidden = true
     advisorOpen.setAttribute('aria-expanded', 'false')
   }
@@ -388,14 +403,13 @@ chatForm.addEventListener('submit', (event) => {
   const bubble = addMessage('assistant', '')
   const abort = new AbortController()
   advisorAbort = abort
-  chatStatus.textContent = 'Thinking…'
+  chatStatus.textContent = 'Please wait…'
   void (async () => {
     try {
-      const reply = await advisorSession!.send(text, (delta) => {
-        bubble.textContent += delta
-        chatMessages.scrollTop = chatMessages.scrollHeight
-      }, abort.signal)
-      if (reply.trim() === '') bubble.textContent = 'Tell me a little more about your project, or use the form below.'
+      // Final response only: streamed deltas (which may carry reasoning or tool fences) are never shown.
+      const reply = await advisorSession!.send(text, () => {}, abort.signal)
+      bubble.textContent = reply.trim() === '' ? 'Tell me a little more about your project, or use the form below.' : reply
+      chatMessages.scrollTop = chatMessages.scrollHeight
       // Safety net: an email address is unambiguous, so fill it even if the model skipped the tool.
       const emailMatch = text.match(/[^\s@]+@[^\s@]+\.[^\s@]+/u)
       if (emailMatch && applyAnswers({ workEmail: emailMatch[0].replace(/\.+$/u, '') }).length > 0) scrollToForm()

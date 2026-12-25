@@ -52,4 +52,8 @@ test('tool fences never reach the visible reply, even mid-stream', () => {
   // A fence split across chunks: the partial tag is held back until it resolves.
   assert.equal(visibleReplyText('Hello <tool_c'), 'Hello ')
   assert.equal(visibleReplyText('Hello <tool_c', false), 'Hello <tool_c')
+  // Reasoning is hidden the same way: closed blocks removed, unclosed ones cut, partial tags held back.
+  assert.equal(visibleReplyText('<think>secret plan</think>Final answer.', false), 'Final answer.')
+  assert.equal(visibleReplyText('Working <think>still thinking'), 'Working ')
+  assert.equal(visibleReplyText('Hello <thi'), 'Hello ')
 })

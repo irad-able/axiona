@@ -52,19 +52,27 @@ export interface AdvisorSession {
 }
 
 /**
- * The reply as the visitor should see it: tool-call fences removed.
- * A fence that has not closed yet cuts the text there; with `holdPartial`
- * (streaming) a trailing partial "<tool_call" prefix is also held back, so a
- * fence split across chunks never flashes on screen.
+ * The reply as the visitor should see it: tool-call fences and <think>
+ * reasoning removed - only the final response text remains. A fence that has
+ * not closed yet cuts the text there; with `holdPartial` (streaming) a
+ * trailing partial tag prefix ("<tool_c", "<thi", ...) is also held back, so
+ * nothing half-open ever flashes on screen.
  */
 export function visibleReplyText(text: string, holdPartial = true): string {
-  const withoutBlocks = text.replace(/<tool_call>[\s\S]*?<\/tool_call>/gu, '')
-  const open = withoutBlocks.indexOf('<tool_call>')
-  let out = open === -1 ? withoutBlocks : withoutBlocks.slice(0, open)
+  let out = text
+    .replace(/<tool_call>[\s\S]*?<\/tool_call>/giu, '')
+    .replace(/<think>[\s\S]*?<\/think>/giu, '')
+  const lower = out.toLowerCase()
+  const cuts = [lower.indexOf('<tool_call>'), lower.indexOf('<think>')].filter((i) => i !== -1)
+  if (cuts.length > 0) out = out.slice(0, Math.min(...cuts))
   if (holdPartial) {
-    for (let n = Math.min('<tool_call>'.length - 1, out.length); n > 0; n--) {
-      if (out.endsWith('<tool_call>'.slice(0, n))) return out.slice(0, -n)
+    let hold = 0
+    for (const tag of ['<tool_call>', '<think>']) {
+      for (let n = Math.min(tag.length - 1, out.length); n > 0; n--) {
+        if (lower.endsWith(tag.slice(0, n)) && n > hold) hold = n
+      }
     }
+    if (hold > 0) out = out.slice(0, -hold)
   }
   return out
 }
