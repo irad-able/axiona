@@ -41,9 +41,9 @@ export interface AdvisorHooks {
 }
 
 export interface AdvisorSession {
-  /** Loads the model when needed (WebGPU in a worker, with CPU and main-thread fallbacks). Returns the execution mode. */
+  /** Loads the quick model, then keeps downloading the main model in the background. Resolves with the quick model's mode label. */
   ready: (onStatus: (message: string) => void) => Promise<string>
-  /** Sends one visitor message, streaming the reply through onDelta. Resolves with the full reply text. */
+  /** Sends one visitor message (quick model until the main model is ready), streaming the reply through onDelta. Resolves with the full reply text. */
   send: (text: string, onDelta: (delta: string) => void, signal?: AbortSignal) => Promise<string>
 }
 
@@ -68,24 +68,51 @@ export function visibleReplyText(text: string, holdPartial = true): string {
 }
 
 /**
- * Bonsai's chat template makes it emit tool calls as Qwen XML
- * (<tool_call><function=name><parameter=k>value</parameter></function></tool_call>),
- * but @browser-ai/transformers-js only parses JSON inside the fence. Parse the
- * XML form here so the form still gets filled; returns null when there is none.
+ * Parses a fill_request_form call out of the raw reply, in either dialect the
+ * models emit: Bonsai's Qwen XML (<tool_call><function=name><parameter=k>v
+ * </parameter></function></tool_call>) or a JSON fence (<tool_call>{"name":
+ * "fill_request_form","arguments":{...}}</tool_call>). The provider itself
+ * only handles the JSON form, and unreliably for small models, so the app
+ * parses both. Returns null when there is no usable call.
  */
 export function parseXmlToolCall(text: string): FormAnswers | null {
-  const block = text.match(/<tool_call>\s*<function=([\w-]+)>([\s\S]*?)<\/function>\s*<\/tool_call>/u)
-  if (!block || block[1] !== 'fill_request_form') return null
-  const raw: Record<string, string> = {}
-  for (const match of block[2]!.matchAll(/<parameter=(\w+)>\s*([\s\S]*?)\s*<\/parameter>/gu)) {
-    raw[match[1]!] = match[2]!.trim()
+  const validated = (value: unknown): FormAnswers | null => {
+    if (typeof value !== 'object' || value === null) return null
+    const entries = Object.entries(value as Record<string, unknown>).filter(
+      ([, v]) => typeof v === 'string' && v.trim() !== '',
+    )
+    const parsed = formAnswersSchema.safeParse(Object.fromEntries(entries))
+    return parsed.success && Object.keys(parsed.data).length > 0 ? parsed.data : null
   }
-  const parsed = formAnswersSchema.safeParse(Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== '')))
-  return parsed.success ? parsed.data : null
+  const xml = text.match(/<tool_call>\s*<function=([\w-]+)>([\s\S]*?)<\/function>\s*<\/tool_call>/u)
+  if (xml && xml[1] === 'fill_request_form') {
+    const raw: Record<string, string> = {}
+    for (const match of xml[2]!.matchAll(/<parameter=(\w+)>\s*([\s\S]*?)\s*<\/parameter>/gu)) {
+      raw[match[1]!] = match[2]!.trim()
+    }
+    return validated(raw)
+  }
+  const json = text.match(/<tool_call>\s*(\{[\s\S]*?\})\s*<\/tool_call>/u)
+  if (json) {
+    try {
+      const call = JSON.parse(json[1]!) as { name?: unknown; arguments?: unknown }
+      if (call.name === 'fill_request_form') return validated(call.arguments)
+    } catch {
+      return null
+    }
+  }
+  return null
 }
 
 type TransformersModule = typeof import('@browser-ai/transformers-js')
 type TransformersModel = ReturnType<TransformersModule['transformersJS']>
+
+interface Slot {
+  model: TransformersModel
+  worker?: Worker
+  /** Short execution label, e.g. "WebGPU". */
+  deviceLabel: string
+}
 
 const REQUIRED_ASK: Array<[keyof FormAnswers, string]> = [
   ['fullName', 'your full name'],
@@ -94,50 +121,78 @@ const REQUIRED_ASK: Array<[keyof FormAnswers, string]> = [
 ]
 
 /**
- * The in-browser advisor: Ternary-Bonsai-2-2B via @browser-ai/transformers-js
- * (Vercel AI SDK v7) - see config.ts for why the model id is an ONNX conversion
- * of prism-ml's GGUF weights rather than the GGUF repo itself.
+ * The in-browser advisor, with two models (see config.ts):
+ * - a quick model (SmolLM2-135M, ~120 MB) that downloads and loads first, so
+ *   the visitor can chat almost immediately, and
+ * - the main model (Ternary-Bonsai-2-2B, ~810 MB) that keeps downloading in
+ *   the background and takes over as soon as it is ready (the quick worker is
+ *   then terminated, once no reply is in flight on it).
+ * Both run through @browser-ai/transformers-js + Vercel AI SDK v7, in Web
+ * Workers. Model files are cached by Transformers.js in the browser Cache API
+ * (`transformers-cache`), so later visits skip the download; ready() also
+ * asks for persistent storage so the cache is not evicted under quota pressure.
  * The AI SDK / provider packages are imported lazily, only when the visitor
  * opens the advisor, so the plain page never pays for them.
  *
- * Execution ladder: WebGPU in a Web Worker first (the documented setup, and
- * the 2-bit MatMulNBits ops this model needs are WebGPU ops), then WASM CPU
- * in the worker, then WASM CPU on the main thread. `?ai=cpu` forces CPU.
- * Every failed attempt terminates its worker before the next one starts.
+ * Execution ladder per model: WebGPU in a worker (Bonsai's 2-bit MatMulNBits
+ * ops are WebGPU ops), then WASM CPU in a worker, then WASM CPU on the main
+ * thread. `?ai=cpu` forces CPU. Every failed attempt terminates its worker.
  */
 export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
   // No system message in history: AI SDK v7 takes the system prompt via `instructions` (below).
   const history: ModelMessage[] = []
   const known: FormAnswers = {}
-  let model: TransformersModel | null = null
-  let mode = ''
+  let fastSlot: Slot | null = null
+  let mainSlot: Slot | null = null
+  let mainPromise: Promise<void> | null = null
+  let fastPromise: Promise<Slot> | null = null
+  let statusListener: ((message: string) => void) | null = null
+  let persisted = false
+  let inFlight = 0
+  let retireFast = false
 
-  const load = async (tj: TransformersModule, device: 'webgpu' | 'cpu', useWorker: boolean, onStatus: (message: string) => void): Promise<TransformersModel> => {
-    const { AI_MODEL_DTYPE, AI_MODEL_ID } = await import('./config.ts')
+  /** Ask the browser to keep origin storage (the model cache) across eviction pressure. Best effort. */
+  const requestPersistence = async (): Promise<void> => {
+    try {
+      persisted = typeof navigator !== 'undefined' && !!navigator.storage?.persist && (await navigator.storage.persist())
+    } catch {
+      persisted = false
+    }
+  }
+
+  const loadAttempt = async (
+    tj: TransformersModule,
+    ids: { modelId: string; dtype: string },
+    device: 'webgpu' | 'cpu',
+    useWorker: boolean,
+    onStatus: (message: string) => void,
+    downloadingText: string,
+  ): Promise<Slot> => {
     const worker = useWorker ? new Worker(new URL('./ai-worker.ts', import.meta.url), { type: 'module' }) : undefined
     try {
-      const candidate = tj.transformersJS(AI_MODEL_ID, {
+      const candidate = tj.transformersJS(ids.modelId, {
         device,
         // Free-form env override; the cast only narrows it for the compiler.
-        dtype: AI_MODEL_DTYPE as 'q2f16',
+        dtype: ids.dtype as 'q2f16',
         ...(worker ? { worker } : {}),
       })
-      onStatus('Downloading the AI model (about 810 MB, first time only)…')
+      onStatus(downloadingText)
       await candidate.createSessionWithProgress((progress) => {
         onStatus(progress >= 1 ? 'Loading the AI model…' : `Downloading the AI model… ${Math.round(progress * 100)}%`)
       })
-      mode = device === 'webgpu' ? 'WebGPU' : 'WASM CPU'
-      return candidate
+      return { model: candidate, worker, deviceLabel: device === 'webgpu' ? 'WebGPU' : 'WASM CPU' }
     } catch (error) {
       worker?.terminate()
       throw error
     }
   }
 
-  const ready = async (onStatus: (message: string) => void): Promise<string> => {
-    if (model) return mode
-    const tj = await import('@browser-ai/transformers-js')
-    if (!tj.doesBrowserSupportTransformersJS()) throw new Error('This browser cannot run the AI model (no WebGPU or WebAssembly).')
+  const loadWithLadder = async (
+    tj: TransformersModule,
+    ids: { modelId: string; dtype: string },
+    onStatus: (message: string) => void,
+    downloadingText: string,
+  ): Promise<Slot> => {
     const cpuRequested = new URLSearchParams(globalThis.location?.search ?? '').get('ai') === 'cpu'
     const hasGpu = typeof navigator !== 'undefined' && 'gpu' in navigator
     const attempts: Array<{ device: 'webgpu' | 'cpu'; worker: boolean; note: string }> = []
@@ -148,13 +203,72 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
     for (const attempt of attempts) {
       try {
         onStatus(attempt.note)
-        model = await load(tj, attempt.device, attempt.worker, onStatus)
-        return mode
+        return await loadAttempt(tj, ids, attempt.device, attempt.worker, onStatus, downloadingText)
       } catch (error) {
         lastError = error
       }
     }
     throw lastError instanceof Error ? lastError : new Error('The AI model could not start in this browser.')
+  }
+
+  const terminateFast = (): void => {
+    fastSlot?.worker?.terminate()
+    fastSlot = null
+    retireFast = false
+  }
+
+  /** Downloads/loads the main model in the background; on success it takes over from the quick model. Never rejects. */
+  const loadMainInBackground = (tj: TransformersModule): Promise<void> => {
+    mainPromise ??= (async () => {
+      try {
+        const { AI_MODEL_DTYPE, AI_MODEL_ID } = await import('./config.ts')
+        const slot = await loadWithLadder(
+          tj,
+          { modelId: AI_MODEL_ID, dtype: AI_MODEL_DTYPE },
+          (message) => statusListener?.(message),
+          'Downloading the main AI model (Ternary-Bonsai-2-2B, about 810 MB, first time only)…',
+        )
+        mainSlot = slot
+        if (inFlight === 0) terminateFast()
+        else retireFast = true
+        statusListener?.(
+          `Main AI model ready · Ternary-Bonsai-2-2B · ${slot.deviceLabel}. ` +
+            (persisted ? 'Both models are cached in this browser for your next visit.' : 'Answers now use the full model.'),
+        )
+      } catch (error) {
+        console.error('Main AI model unavailable, keeping the quick model', error)
+        statusListener?.('The main AI model could not finish loading — the quick model stays available.')
+      }
+    })()
+    return mainPromise
+  }
+
+  const ensureFast = async (tj: TransformersModule, onStatus: (message: string) => void): Promise<Slot> => {
+    if (fastSlot) return fastSlot
+    fastPromise ??= (async () => {
+      const { FAST_MODEL_DTYPE, FAST_MODEL_ID } = await import('./config.ts')
+      fastSlot = await loadWithLadder(
+        tj,
+        { modelId: FAST_MODEL_ID, dtype: FAST_MODEL_DTYPE },
+        onStatus,
+        'Downloading the quick AI model (about 120 MB, first time only)…',
+      )
+      return fastSlot
+    })().catch((error) => {
+      fastPromise = null
+      throw error
+    })
+    return fastPromise
+  }
+
+  const ready = async (onStatus: (message: string) => void): Promise<string> => {
+    statusListener ??= onStatus
+    const tj = await import('@browser-ai/transformers-js')
+    if (!tj.doesBrowserSupportTransformersJS()) throw new Error('This browser cannot run the AI model (no WebGPU or WebAssembly).')
+    await requestPersistence()
+    const slot = await ensureFast(tj, onStatus)
+    void loadMainInBackground(tj)
+    return `quick model · SmolLM2-135M · ${slot.deviceLabel}`
   }
 
   const remember = (answers: FormAnswers): void => {
@@ -173,73 +287,80 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
   }
 
   const send = async (text: string, onDelta: (delta: string) => void, signal?: AbortSignal): Promise<string> => {
-    if (!model) await ready(() => undefined)
+    const slot = mainSlot ?? fastSlot ?? (await ready(() => undefined), mainSlot ?? fastSlot)
+    if (!slot) throw new Error('The AI model could not start in this browser.')
     const { extractReasoningMiddleware, isStepCount, streamText, tool, wrapLanguageModel } = await import('ai')
     history.push({ role: 'user', content: text })
-    let filledViaTool = false
-    let appliedLabels: string[] = []
-    // Keep <think> blocks out of the visible reply text.
-    const wrapped = wrapLanguageModel({ model: model!, middleware: extractReasoningMiddleware({ tagName: 'think' }) })
-    const result = streamText({
-      model: wrapped,
-      instructions: SYSTEM_PROMPT,
-      messages: history,
-      // PrismML's non-thinking sampling for Bonsai 2 (thinking is off below);
-      // its presence penalty is not supported by this provider, so it is omitted.
-      temperature: 0.7,
-      topP: 0.8,
-      topK: 20,
-      maxOutputTokens: 384,
-      abortSignal: signal,
-      providerOptions: { 'transformers-js': { enableThinking: false } },
-      stopWhen: isStepCount(2),
-      tools: {
-        fill_request_form: tool({
-          description: 'Fill the AXIONA request form fields with details the visitor stated. Call this whenever the visitor shares any name, email, organization, service interest, or project detail.',
-          inputSchema: formAnswersSchema,
-          execute: async (answers: FormAnswers) => {
-            hooks.onToolCall?.()
-            filledViaTool = true
-            appliedLabels = hooks.fill(answers)
-            remember(answers)
-            return {
-              appliedFields: appliedLabels,
-              instruction:
-                'Confirm those fields in one short sentence. If any required item (full name, work email, project brief) is still missing, ask for exactly that one item next.',
-            }
-          },
-        }),
-      },
-    })
-    // Stream only what the visitor should see; tool fences are parsed below, never shown.
-    let rawText = ''
-    let sent = 0
-    for await (const delta of result.textStream) {
-      rawText += delta
-      const visible = visibleReplyText(rawText)
-      if (visible.length > sent) {
-        onDelta(visible.slice(sent))
-        sent = visible.length
+    inFlight++
+    try {
+      let filledViaTool = false
+      let appliedLabels: string[] = []
+      // Keep <think> blocks out of the visible reply text.
+      const wrapped = wrapLanguageModel({ model: slot.model, middleware: extractReasoningMiddleware({ tagName: 'think' }) })
+      const result = streamText({
+        model: wrapped,
+        instructions: SYSTEM_PROMPT,
+        messages: history,
+        // PrismML's non-thinking sampling for Bonsai 2 (thinking is off below);
+        // its presence penalty is not supported by this provider, so it is omitted.
+        temperature: 0.7,
+        topP: 0.8,
+        topK: 20,
+        maxOutputTokens: 384,
+        abortSignal: signal,
+        providerOptions: { 'transformers-js': { enableThinking: false } },
+        stopWhen: isStepCount(2),
+        tools: {
+          fill_request_form: tool({
+            description: 'Fill the AXIONA request form fields with details the visitor stated. Call this whenever the visitor shares any name, email, organization, service interest, or project detail.',
+            inputSchema: formAnswersSchema,
+            execute: async (answers: FormAnswers) => {
+              hooks.onToolCall?.()
+              filledViaTool = true
+              appliedLabels = hooks.fill(answers)
+              remember(answers)
+              return {
+                appliedFields: appliedLabels,
+                instruction:
+                  'Confirm those fields in one short sentence. If any required item (full name, work email, project brief) is still missing, ask for exactly that one item next.',
+              }
+            },
+          }),
+        },
+      })
+      // Stream only what the visitor should see; tool fences are parsed below, never shown.
+      let rawText = ''
+      let sent = 0
+      for await (const delta of result.textStream) {
+        rawText += delta
+        const visible = visibleReplyText(rawText)
+        if (visible.length > sent) {
+          onDelta(visible.slice(sent))
+          sent = visible.length
+        }
       }
-    }
-    const cleaned = visibleReplyText(rawText, false).trim()
-    // The provider parses JSON fences only; Bonsai emits Qwen XML, which it
-    // hands back as plain text. Fill from that when the tool never ran.
-    if (!filledViaTool) {
-      const parsed = parseXmlToolCall(rawText)
-      if (parsed && Object.keys(parsed).length > 0) {
-        hooks.onToolCall?.()
-        appliedLabels = hooks.fill(parsed)
-        remember(parsed)
+      const cleaned = visibleReplyText(rawText, false).trim()
+      // The provider parses JSON fences only; Bonsai emits Qwen XML, which it
+      // hands back as plain text. Fill from either dialect when the tool never ran.
+      if (!filledViaTool) {
+        const parsed = parseXmlToolCall(rawText)
+        if (parsed && Object.keys(parsed).length > 0) {
+          hooks.onToolCall?.()
+          appliedLabels = hooks.fill(parsed)
+          remember(parsed)
+        }
       }
+      let reply = cleaned
+      if (reply === '' && appliedLabels.length > 0) {
+        reply = confirmation(appliedLabels)
+        onDelta(reply)
+      }
+      history.push({ role: 'assistant', content: reply })
+      return reply
+    } finally {
+      inFlight--
+      if (retireFast && inFlight === 0) terminateFast()
     }
-    let reply = cleaned
-    if (reply === '' && appliedLabels.length > 0) {
-      reply = confirmation(appliedLabels)
-      onDelta(reply)
-    }
-    history.push({ role: 'assistant', content: reply })
-    return reply
   }
 
   return { ready, send }

@@ -19,6 +19,19 @@ export const CONTACT_EMAIL: string = import.meta.env.VITE_CONTACT_EMAIL || 'cont
 export const AI_MODEL_ID: string = import.meta.env.VITE_AI_MODEL_ID || 'Mike0021/Ternary-Bonsai-2-2B-text-ONNX'
 /** ONNX weight dtype to load for AI_MODEL_ID. Bonsai's conversion is stored as `q2f16` (2-bit codes with fp16 scales). */
 export const AI_MODEL_DTYPE: string = import.meta.env.VITE_AI_MODEL_DTYPE || 'q2f16'
+/**
+ * The quick model that loads first, so the advisor is usable while the main
+ * (Bonsai) model is still downloading: SmolLM2-135M-Instruct at `q4f16`
+ * (~118 MB of weights, ~121 MB with tokenizer files - the smallest instruct
+ * ONNX export available; nothing official ships at or under 100 MB).
+ * It handles chat immediately; reliable tool-calling is a 135M stretch goal,
+ * so form filling mainly relies on Bonsai once it takes over (plus the
+ * email safety net in main.ts). Point VITE_FAST_MODEL_ID at any other
+ * Transformers.js ONNX instruct repo to swap it.
+ */
+export const FAST_MODEL_ID: string = import.meta.env.VITE_FAST_MODEL_ID || 'HuggingFaceTB/SmolLM2-135M-Instruct'
+/** ONNX weight dtype to load for FAST_MODEL_ID. */
+export const FAST_MODEL_DTYPE: string = import.meta.env.VITE_FAST_MODEL_DTYPE || 'q4f16'
 
 /** Fill these in to turn the footer items into links. Empty items are shown without a link. */
 export const LINKS: Record<string, string> = {

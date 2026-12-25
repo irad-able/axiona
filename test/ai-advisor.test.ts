@@ -38,6 +38,11 @@ test('the Qwen XML tool call Bonsai emits is parsed into form answers', () => {
   })
   assert.equal(parseXmlToolCall('No tool call here.'), null)
   assert.equal(parseXmlToolCall(xmlCall.replace('fill_request_form', 'other_tool')), null)
+  // The JSON fence dialect is parsed too (provider-parsed calls normally fire execute instead).
+  assert.deepEqual(
+    parseXmlToolCall('<tool_call>{"name":"fill_request_form","arguments":{"workEmail":"karim@acme.dz","fullName":42}}</tool_call>'),
+    { workEmail: 'karim@acme.dz' },
+  )
 })
 
 test('tool fences never reach the visible reply, even mid-stream', () => {
