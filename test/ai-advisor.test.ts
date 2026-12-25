@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { formAnswersSchema, parseXmlToolCall, SYSTEM_PROMPT, visibleReplyText } from '../src/ai-advisor.ts'
+import { formAnswersSchema, parseToolCall, SYSTEM_PROMPT, visibleReplyText } from '../src/ai-advisor.ts'
 
 test('the advisor system prompt grounds answers in AXIONA only', () => {
   assert.match(SYSTEM_PROMPT, /AXIONA Hub/)
@@ -31,16 +31,16 @@ Karim Benali
 </tool_call>`
 
 test('the Qwen XML tool call Bonsai emits is parsed into form answers', () => {
-  assert.deepEqual(parseXmlToolCall(`Sure, filling it now. ${xmlCall}`), {
+  assert.deepEqual(parseToolCall(`Sure, filling it now. ${xmlCall}`), {
     fullName: 'Karim Benali',
     workEmail: 'karim@acme.dz',
     focusArea: 'Conferences & Forums',
   })
-  assert.equal(parseXmlToolCall('No tool call here.'), null)
-  assert.equal(parseXmlToolCall(xmlCall.replace('fill_request_form', 'other_tool')), null)
+  assert.equal(parseToolCall('No tool call here.'), null)
+  assert.equal(parseToolCall(xmlCall.replace('fill_request_form', 'other_tool')), null)
   // The JSON fence dialect is parsed too (provider-parsed calls normally fire execute instead).
   assert.deepEqual(
-    parseXmlToolCall('<tool_call>{"name":"fill_request_form","arguments":{"workEmail":"karim@acme.dz","fullName":42}}</tool_call>'),
+    parseToolCall('<tool_call>{"name":"fill_request_form","arguments":{"workEmail":"karim@acme.dz","fullName":42}}</tool_call>'),
     { workEmail: 'karim@acme.dz' },
   )
 })
