@@ -14,6 +14,7 @@
     "package": "npm run build && cd dist && zip -qr ../axiona-site.zip ."
   },
   "dependencies": {
+    "@browser-ai/core": "^3.0.4",
     "@browser-ai/transformers-js": "^3.0.5",
     "@cap.js/widget": "^0.1.69",
     "@fontsource-variable/inter": "^5",

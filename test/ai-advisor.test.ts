@@ -47,6 +47,11 @@ test('the Qwen XML tool call Bonsai emits is parsed into form answers', () => {
     parseToolCall('<tool_call>{"name":"fill_request_form","arguments":{"workEmail":"karim@acme.dz","fullName":42}}</tool_call>'),
     { workEmail: 'karim@acme.dz' },
   )
+  // Browser-AI provider emits tool calls as a ```tool_call fenced JSON block.
+  assert.deepEqual(
+    parseToolCall('```tool_call\n{"name":"fill_request_form","arguments":{"workEmail":"karim@acme.dz","projectBrief":"conference"}}\n```'),
+    { workEmail: 'karim@acme.dz', projectBrief: 'conference' },
+  )
 })
 
 test('tool fences never reach the visible reply, even mid-stream', () => {

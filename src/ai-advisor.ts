@@ -214,13 +214,25 @@ export function parseToolCall(text: string): FormAnswers | null {
       return null
     }
   }
+  // Browser-AI provider emits tool calls as a ```tool_call fenced JSON block.
+  const fence = text.match(/```tool_call\s*(\{[\s\S]*?\})\s*```/u)
+  if (fence) {
+    try {
+      const call = JSON.parse(fence[1]!) as { name?: unknown; arguments?: unknown }
+      if (call.name === 'fill_request_form') return validated(call.arguments)
+    } catch {
+      return null
+    }
+  }
   return null
 }
 
 type PreparedModel = ReturnType<typeof transformersJS>
 interface LoadedModel {
-  model: PreparedModel
+  model: any
   worker?: Worker
+  /** True when this loaded model is the browser's built-in AI (Chrome Prompt API). */
+  isBrowser?: boolean
 }
 
 const REQUIRED_ASK: Array<[keyof FormAnswers, string]> = [
@@ -310,6 +322,9 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
   // No system message in history: AI SDK v7 takes the system prompt via `instructions` (below).
   const history: ModelMessage[] = []
   const known: FormAnswers = {}
+  let browser: LoadedModel | null = null
+  let browserPromise: Promise<LoadedModel> | null = null
+  let browserFailed = false
   let quick: LoadedModel | null = null
   let main: LoadedModel | null = null
   let quickPromise: Promise<LoadedModel> | null = null
@@ -356,8 +371,28 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
     return mainPromise
   }
 
-  const ready = async (onStatus: (message: string) => void): Promise<void> => {
-    statusListener ??= onStatus
+  /** Load the browser's built-in AI model (Chrome Prompt API) if available. Returns null if unavailable/failed. */
+  const tryBrowserModel = async (onStatus: (message: string) => void): Promise<LoadedModel | null> => {
+    try {
+      const { browserAI, doesBrowserSupportBrowserAI } = await import('@browser-ai/core')
+      if (!doesBrowserSupportBrowserAI()) return null
+      const model = browserAI()
+      const availability = await model.availability()
+      if (availability === 'unavailable') return null
+      if (availability !== 'available') {
+        onStatus('Downloading the browser AI model…')
+        await model.createSessionWithProgress((progress) => {
+          onStatus(`Downloading the browser AI model… ${Math.round(progress * 100)}%`)
+        })
+      }
+      return { model, isBrowser: true }
+    } catch (error) {
+      console.error('Browser AI model unavailable, falling back to HuggingFace', error)
+      return null
+    }
+  }
+
+  const loadTransformers = async (onStatus: (message: string) => void): Promise<void> => {
     if (!doesBrowserSupportTransformersJS()) throw new Error('This browser cannot run the AI model (no WebGPU or WebAssembly).')
     await requestPersistence()
     const { AI_MODEL_DTYPE, AI_MODEL_ID, FAST_MODEL_DTYPE, FAST_MODEL_ID } = await import('./config.ts')
@@ -383,6 +418,23 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
     void loadMainInBackground()
   }
 
+  const ready = async (onStatus: (message: string) => void): Promise<void> => {
+    statusListener ??= onStatus
+    // First try: the browser's built-in AI model (no download of HF weights).
+    if (!browserFailed) {
+      const loaded = await tryBrowserModel(onStatus)
+      if (loaded) {
+        browser = loaded
+        hooks.onMainModelReady?.()
+        statusListener?.('AI advisor ready.')
+        return
+      }
+      browserFailed = true
+    }
+    // Fallback: HuggingFace via transformers.js.
+    await loadTransformers(onStatus)
+  }
+
   const remember = (answers: FormAnswers): void => {
     for (const [key, value] of Object.entries(answers)) {
       if (value) (known as Record<string, string>)[key] = value
@@ -399,14 +451,15 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
   }
 
   const send = async (text: string, onDelta: (delta: string) => void, signal?: AbortSignal): Promise<string> => {
-    // Bonsai (main) wins whenever it is loaded and has not failed; the quick model is the fallback.
-    let active = mainFailed ? quick : (main ?? quick)
+    // Browser model (tier 0) wins, then Bonsai (main), then the quick model.
+    let active = browserFailed ? (mainFailed ? quick : (main ?? quick)) : (browser ?? (mainFailed ? quick : (main ?? quick)))
     if (!active) {
       await ready(() => undefined)
-      active = mainFailed ? quick : (main ?? quick)
+      active = browserFailed ? (mainFailed ? quick : (main ?? quick)) : (browser ?? (mainFailed ? quick : (main ?? quick)))
     }
     if (!active) throw new Error('The AI model could not start in this browser.')
-    const usingMain = active === main && !mainFailed
+    const usingBrowser = active?.isBrowser === true
+    const usingMain = !usingBrowser && active === main && !mainFailed
     history.push({ role: 'user', content: text })
     inFlight++
     try {
@@ -414,6 +467,9 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
       let appliedLabels: string[] = []
       // Keep <think> blocks out of the visible reply text.
       const model = wrapLanguageModel({ model: active.model, middleware: extractReasoningMiddleware({ tagName: 'think' }) })
+      // System prompt via `instructions`: the AI SDK injects it as a system message
+      // into the provider prompt (convertToLanguageModelPrompt prepends it), so the
+      // chat template renders it for both transformers-js and browser-ai providers.
       const result = streamText({
         model,
         instructions: SYSTEM_PROMPT,
@@ -422,14 +478,14 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
         // its presence penalty is not supported by this provider, so it is omitted.
         // The quick 135M model gets tamer sampling and a shorter cap: at Bonsai's
         // settings it hallucinates and can loop repetitively to max tokens.
-        temperature: usingMain ? 0.7 : 0.5,
-        topP: usingMain ? 0.8 : 0.9,
+        temperature: usingBrowser ? 0.7 : (usingMain ? 0.7 : 0.5),
+        topP: usingBrowser ? 0.9 : (usingMain ? 0.8 : 0.9),
         topK: 20,
-        // Main cap is roomy so any primed reasoning can finish (and be stripped)
+        // Main/browser cap is roomy so any primed reasoning can finish (and be stripped)
         // instead of truncating mid-thought into a leaked fragment.
-        maxOutputTokens: usingMain ? 768 : 160,
+        maxOutputTokens: usingBrowser ? 512 : (usingMain ? 768 : 160),
         abortSignal: signal,
-        providerOptions: { 'transformers-js': { enableThinking: false } },
+        ...(usingBrowser ? {} : { providerOptions: { 'transformers-js': { enableThinking: false } } }),
         stopWhen: isStepCount(2),
         tools: {
           fill_request_form: tool({
@@ -493,7 +549,22 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
       if (usingMain) mainProven = true
       return reply
     } catch (error) {
-      if (usingMain && !signal?.aborted) {
+      if (signal?.aborted) throw error
+      if (usingBrowser) {
+        console.error('Browser AI model failed during generation, falling back to HuggingFace', error)
+        browserFailed = true
+        browser = null
+        // Lazily bring up the transformers flow and retry once.
+        try {
+          await loadTransformers(statusListener ?? (() => undefined))
+        } catch (e) {
+          console.error('Transformers fallback failed', e)
+          throw error
+        }
+        history.pop()
+        return send(text, onDelta, signal)
+      }
+      if (usingMain) {
         console.error('Main AI model failed during generation, falling back to the quick model', error)
         mainFailed = true
         main?.worker?.terminate()
