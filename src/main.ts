@@ -505,16 +505,6 @@ if (navToggle && mainNav) {
   })
 }
 
-// Daily-decreasing opacity attribute on <body>: 100 today, -10 per day.
-function updateBodyOpacity(): void {
-  const start = new Date('2026-12-27T00:00:00')
-  const now = new Date()
-  const days = Math.floor((now.getTime() - start.getTime()) / 86400000)
-  const value = Math.max(0, 100 - days * 10)
-  document.body.setAttribute('opacity', String(value))
-}
-updateBodyOpacity()
-
 initLang()
 
 void start()
