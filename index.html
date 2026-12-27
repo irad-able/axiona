@@ -89,18 +89,27 @@
 <a class="skip" href="#main">Skip to content</a>
 <header>
   <div class="wrap">
-    <a class="logo" href="#top"><img src="/src/assets/logo.webp" alt="AXIONA" width="661" height="150"><span>Corporate Events &amp; Business Solutions</span></a>
-    <nav aria-label="Main"><a href="#top">Home</a><a href="#expertise">Core Expertise</a><a href="#solutions">Business Solutions</a><a href="#process">Our Process</a><a href="#about">About Us</a><a href="#contact">Contact</a></nav>
-    <a class="button gold" href="#contact">Discuss Your Project<span aria-hidden="true"> →</span></a>
+    <a class="logo" href="#top"><img src="/src/assets/logo.webp" alt="AXIONA" width="661" height="150"><span data-i18n="logo.tagline">Corporate Events &amp; Business Solutions</span></a>
+    <nav id="main-nav" aria-label="Main"><a href="#top" data-i18n="nav.home">Home</a><a href="#expertise" data-i18n="nav.expertise">Core Expertise</a><a href="#solutions" data-i18n="nav.solutions">Business Solutions</a><a href="#process" data-i18n="nav.process">Our Process</a><a href="#about" data-i18n="nav.about">About Us</a><a href="#contact" data-i18n="nav.contact">Contact</a></nav>
+    <div class="header-actions">
+      <button class="lang-switch" id="lang-switch" type="button" aria-label="Change language" aria-haspopup="listbox" aria-expanded="false"><span class="lang-current">EN</span><span aria-hidden="true"> ▾</span></button>
+      <ul class="lang-menu" id="lang-menu" hidden role="listbox">
+        <li><button type="button" data-lang="en">English</button></li>
+        <li><button type="button" data-lang="fr">Français</button></li>
+        <li><button type="button" data-lang="ar">العربية</button></li>
+      </ul>
+      <a class="button gold header-cta" href="#contact" data-i18n="cta.discuss">Discuss Your Project<span aria-hidden="true"> →</span></a>
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="main-nav">☰</button>
+    </div>
   </div>
 </header>
 <main id="main">
 <section class="hero">
   <img class="backdrop" src="/src/assets/hero.webp" alt="" width="1344" height="756" fetchpriority="high">
   <div class="wrap">
-    <p class="pill">Corporate Events &amp; Business Solutions</p>
-    <h1>Beyond Events. <span>Building Business Impact.</span></h1>
-    <p class="lead">From corporate events and exhibitions to business research, training, branding, and digital solutions.</p>
+    <p class="pill" data-i18n="hero.pill">Corporate Events &amp; Business Solutions</p>
+    <h1 data-i18n="hero.title">Beyond Events. <span>Building Business Impact.</span></h1>
+    <p class="lead" data-i18n="hero.lead">From corporate events and exhibitions to business research, training, branding, and digital solutions.</p>
     <p class="actions"><a class="button gold" href="#expertise">Explore Our Services<span aria-hidden="true"> →</span></a><a class="button outline" href="#advisor" data-focus-advisor>Talk to AXIONA AI<span aria-hidden="true"> →</span></a></p>
   </div>
   <div class="wrap advisor" id="advisor">

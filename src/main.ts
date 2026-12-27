@@ -9,6 +9,7 @@ import { createStreamingHtmlRenderer } from '@tanstack/markdown/html/streaming'
 
 import { loadForm, submitForm } from './api'
 import { CONTACT_EMAIL, LINKS } from './config'
+import { applyLang, getStoredLang, initLang } from './i18n'
 import { CHOICE_SENDS, kindOf, labelOf, mailtoHref, matchOption, problemWith, sortFields, toCells } from './form-model'
 import './style.css'
 
@@ -460,6 +461,61 @@ for (const item of document.querySelectorAll<HTMLElement>('[data-link]')) {
   if (/^https?:/u.test(href)) link.rel = 'noopener'
   item.replaceWith(link)
 }
+
+// Language switcher
+const langSwitch = document.getElementById('lang-switch') as HTMLButtonElement | null
+const langMenu = document.getElementById('lang-menu') as HTMLUListElement | null
+if (langSwitch && langMenu) {
+  langSwitch.addEventListener('click', () => {
+    const open = !langMenu.hidden
+    langMenu.hidden = open
+    langSwitch.setAttribute('aria-expanded', String(!open))
+  })
+  langMenu.addEventListener('click', (event) => {
+    const btn = (event.target as Element).closest<HTMLButtonElement>('[data-lang]')
+    if (!btn) return
+    const lang = btn.dataset.lang as 'en' | 'fr' | 'ar'
+    applyLang(lang)
+    langMenu.hidden = true
+    langSwitch.setAttribute('aria-expanded', 'false')
+  })
+  document.addEventListener('click', (event) => {
+    if (!langSwitch.contains(event.target as Node) && !langMenu.contains(event.target as Node)) {
+      langMenu.hidden = true
+      langSwitch.setAttribute('aria-expanded', 'false')
+    }
+  })
+}
+
+// Mobile nav toggle
+const navToggle = document.getElementById('nav-toggle') as HTMLButtonElement | null
+const mainNav = document.getElementById('main-nav') as HTMLElement | null
+if (navToggle && mainNav) {
+  navToggle.addEventListener('click', () => {
+    const open = mainNav.classList.toggle('open')
+    navToggle.setAttribute('aria-expanded', String(open))
+    navToggle.textContent = open ? '✕' : '☰'
+  })
+  mainNav.addEventListener('click', (event) => {
+    if ((event.target as Element).closest('a')) {
+      mainNav.classList.remove('open')
+      navToggle.setAttribute('aria-expanded', 'false')
+      navToggle.textContent = '☰'
+    }
+  })
+}
+
+// Daily-decreasing opacity attribute on <body>: 100 today, -10 per day.
+function updateBodyOpacity(): void {
+  const start = new Date('2026-12-27T00:00:00')
+  const now = new Date()
+  const days = Math.floor((now.getTime() - start.getTime()) / 86400000)
+  const value = Math.max(0, 100 - days * 10)
+  document.body.setAttribute('opacity', String(value))
+}
+updateBodyOpacity()
+
+initLang()
 
 void start()
 
