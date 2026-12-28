@@ -15,12 +15,12 @@ const DICT: Record<Lang, Record<string, string>> = {
     'nav.process': 'Our Process',
     'nav.about': 'About Us',
     'nav.contact': 'Contact',
-    'cta.discuss': 'Discuss Your Project →',
+    'cta.discuss': 'Discuss Your Project<span aria-hidden="true"> →</span>',
     'hero.pill': 'Corporate Events & Business Solutions',
-    'hero.title': 'Beyond Events. Building Business Impact.',
+    'hero.title': 'Beyond Events. <span>Building Business Impact.</span>',
     'hero.lead': 'From corporate events and exhibitions to business research, training, branding, and digital solutions.',
-    'hero.explore': 'Explore Our Services →',
-    'hero.talk': 'Talk to AXIONA AI →',
+    'hero.explore': 'Explore Our Services<span aria-hidden="true"> →</span>',
+    'hero.talk': 'Talk to AXIONA AI<span aria-hidden="true"> →</span>',
     'footer.quicklinks': 'Quick Links',
     'footer.contactus': 'Contact Us',
     'footer.follow': 'Follow Us',
@@ -34,12 +34,12 @@ const DICT: Record<Lang, Record<string, string>> = {
     'nav.process': 'Notre processus',
     'nav.about': 'À propos',
     'nav.contact': 'Contact',
-    'cta.discuss': 'Discuter de votre projet →',
+    'cta.discuss': 'Discuter de votre projet<span aria-hidden="true"> →</span>',
     'hero.pill': 'Événements d\'entreprise & solutions business',
-    'hero.title': 'Au-delà des événements. Créer l\'impact business.',
+    'hero.title': 'Au-delà des événements. <span>Créer l\'impact business.</span>',
     'hero.lead': 'Des événements et salons d\'entreprise à la recherche business, la formation, le branding et les solutions digitales.',
-    'hero.explore': 'Découvrir nos services →',
-    'hero.talk': 'Parler à l\'IA AXIONA →',
+    'hero.explore': 'Découvrir nos services<span aria-hidden="true"> →</span>',
+    'hero.talk': 'Parler à l\'IA AXIONA<span aria-hidden="true"> →</span>',
     'footer.quicklinks': 'Liens rapides',
     'footer.contactus': 'Nous contacter',
     'footer.follow': 'Suivez-nous',
@@ -53,12 +53,12 @@ const DICT: Record<Lang, Record<string, string>> = {
     'nav.process': 'عملنا',
     'nav.about': 'من نحن',
     'nav.contact': 'اتصل بنا',
-    'cta.discuss': 'ناقش مشروعك →',
+    'cta.discuss': 'ناقش مشروعك<span aria-hidden="true"> →</span>',
     'hero.pill': 'فعاليات entreprises et solutions business',
-    'hero.title': 'أبعد من الفعاليات. بناء أثر business.',
+    'hero.title': 'أبعد من الفعاليات. <span>بناء أثر business.</span>',
     'hero.lead': 'من الفعاليات والمعارض إلى البحث business والتدريب والهوية brand والحلول digitales.',
-    'hero.explore': 'استكشف خدماتنا →',
-    'hero.talk': 'تحدث إلى AXIONA AI →',
+    'hero.explore': 'استكشف خدماتنا<span aria-hidden="true"> →</span>',
+    'hero.talk': 'تحدث إلى AXIONA AI<span aria-hidden="true"> →</span>',
     'footer.quicklinks': 'روابط سريعة',
     'footer.contactus': 'اتصل بنا',
     'footer.follow': 'تابعنا',
@@ -83,7 +83,7 @@ export function applyLang(lang: Lang): void {
   const dict = DICT[lang]
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((node) => {
     const key = node.getAttribute('data-i18n')!
-    if (dict[key] !== undefined) node.textContent = dict[key]
+    if (dict[key] !== undefined) node.innerHTML = dict[key]
   })
   // handle placeholders
   document.querySelectorAll<HTMLElement>('[data-i18n-placeholder]').forEach((node) => {
