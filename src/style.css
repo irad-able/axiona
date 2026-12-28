@@ -42,9 +42,9 @@ header nav a:hover { border-color: var(--gold); color: var(--light); }
 .header-actions { display: flex; align-items: center; gap: 12px; flex: none; position: relative; }
 .lang-switch { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 6px 12px; border: 1px solid #5b4a30; border-radius: 999px; background: #25211b; color: #fff; font: 600 13px/1 var(--head); cursor: pointer; }
 .lang-switch:hover { border-color: var(--light); }
-.lang-menu { position: absolute; top: 48px; right: 0; z-index: 20; min-width: 140px; padding: 6px; border: 1px solid #5b4a30; border-radius: 12px; background: #191714; box-shadow: 0 10px 30px rgb(0 0 0 / .4); }
+.lang-menu { position: absolute; top: 48px; inset-inline-end: 0; z-index: 20; min-width: 140px; padding: 6px; border: 1px solid #5b4a30; border-radius: 12px; background: #191714; box-shadow: 0 10px 30px rgb(0 0 0 / .4); }
 .lang-menu li { list-style: none; }
-.lang-menu button { width: 100%; text-align: left; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: #fff; font: 500 14px/1.2 var(--head); cursor: pointer; }
+.lang-menu button { width: 100%; text-align: start; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: #fff; font: 500 14px/1.2 var(--head); cursor: pointer; }
 .lang-menu button:hover { background: #25211b; color: var(--light); }
 .nav-toggle { display: none; min-height: 44px; min-width: 44px; padding: 0; border: 1px solid #5b4a30; border-radius: 10px; background: #25211b; color: #fff; font-size: 20px; cursor: pointer; }
 .header-cta { white-space: nowrap; }
@@ -174,7 +174,7 @@ footer a:hover { color: var(--light); }
   header nav.open { display: flex; }
   header nav a { padding: 12px 4px; border-bottom: 1px solid #2a241a; }
   .nav-toggle { display: inline-flex; align-items: center; justify-content: center; }
-  .header-actions { order: 2; margin-left: auto; }
+  .header-actions { order: 2; margin-inline-start: auto; }
   html { scroll-padding-top: 118px; }
   .events { grid-template-columns: repeat(3, 1fr); }
   .cards, .steps { grid-template-columns: repeat(2, 1fr); }
