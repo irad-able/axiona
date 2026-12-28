@@ -174,7 +174,7 @@ footer a:hover { color: var(--light); }
   header nav.open { display: flex; }
   header nav a { padding: 12px 4px; border-bottom: 1px solid #2a241a; }
   .nav-toggle { display: inline-flex; align-items: center; justify-content: center; }
-  .header-actions { order: 2; margin-inline-start: auto; }
+  .header-actions { order: 2; }
   html { scroll-padding-top: 118px; }
   .events { grid-template-columns: repeat(3, 1fr); }
   .cards, .steps { grid-template-columns: repeat(2, 1fr); }
@@ -185,9 +185,13 @@ footer a:hover { color: var(--light); }
   footer .wrap:first-child { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 700px) {
-  .logo { width: 132px; }
-  .logo span { font-size: 6.8px; }
-  header .button { padding: 8px 14px; font-size: 13px; min-height: 44px; }
+  .logo { width: 100px; }
+  .logo span { font-size: 6px; }
+  header .button { padding: 5px 8px; font-size: 11px; min-height: 34px; }
+  .lang-switch { padding: 3px 6px; font-size: 11px; min-height: 30px; }
+  .nav-toggle { min-height: 34px; min-width: 34px; font-size: 16px; }
+  .header-actions { gap: 6px; flex-shrink: 1; min-width: 0; }
+  .header-cta { flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; max-width: 100px; }
   .advisor { grid-template-columns: 1fr; padding: 0 18px 22px; margin-top: 60px; gap: 14px; }
   .robot { width: 120px; margin: -40px auto 0; }
   .events { grid-template-columns: 1fr 1fr; gap: 12px; }
