@@ -84,7 +84,7 @@ export function initAdvisorChat(hooks: Pick<AdvisorHooks, 'fill' | 'onFormComple
   chips.addEventListener('click', (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>('[data-chat-question]')
     if (!button || abort) return
-    input.value = button.dataset.chatQuestion ?? ''
+    input.value = button.textContent?.trim() ?? ''
     form.requestSubmit()
   })
 

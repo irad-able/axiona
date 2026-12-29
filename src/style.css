@@ -203,3 +203,6 @@ footer a:hover { color: var(--light); }
 }
 @media (max-width: 480px) { .header-cta { display: none; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+[dir="rtl"] .button span[aria-hidden], [dir="rtl"] #advisor-form button { scale: -1 1; }
+/* Phone numbers read left to right in every language. */
+[dir="rtl"] a[href^="tel:"] { direction: ltr; unicode-bidi: isolate; }

@@ -197,8 +197,8 @@ export function createAdvisorSession(hooks: AdvisorHooks): AdvisorSession {
   const send = async (text: string, onDelta: (delta: string) => void, signal?: AbortSignal): Promise<string> => {
     lang = detectLang(text, lang ?? hooks.lang?.() ?? 'en')
     const details = extractDetails(text, asked)
-    // Keep the first brief: later messages must not replace the project description.
-    if (known.projectBrief && asked !== 'projectBrief') delete details.projectBrief
+    // A later, shorter remark must not replace a fuller project description.
+    if (known.projectBrief && asked !== 'projectBrief' && (details.projectBrief?.length ?? 0) <= known.projectBrief.length) delete details.projectBrief
     const filled = apply(details)
     const fact = answerFromSite(text, lang)
     const parts: string[] = []

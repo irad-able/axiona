@@ -7,7 +7,7 @@ import type { FormField, SiteForm } from './form-model'
 import { initAdvisorChat } from './advisor-chat'
 import { loadForm, submitForm } from './api'
 import { CONTACT_EMAIL, LINKS } from './config'
-import { applyLang, initLang } from './i18n'
+import { applyLang, getStoredLang, initLang, t } from './i18n'
 import { CHOICE_SENDS, kindOf, labelOf, mailtoHref, matchOption, problemWith, sortFields, toCells } from './form-model'
 import { SERVICES } from './knowledge'
 import './style.css'
@@ -53,7 +53,7 @@ const emailLink = (entries: ReadonlyArray<readonly [string, string]>, text: stri
 
 /** The friendly line at the bottom of the form, shown instead of any error message. */
 const showEmailNote = (entries: ReadonlyArray<readonly [string, string]>): void => {
-  emailNote.replaceChildren('In case of any issues, you can use our email directly: ', emailLink(entries, CONTACT_EMAIL), '.')
+  emailNote.replaceChildren(translated('span', 'form.note'), emailLink(entries, CONTACT_EMAIL), '.')
   emailNote.hidden = false
 }
 
@@ -75,16 +75,28 @@ const FALLBACK_FIELDS: FormField[] = [
   { dataType: 'TEXT', id: 'fallback-project-brief', isMultiple: false, isRequired: true, label: 'Project Brief', name: 'Project Brief', options: [], placeholder: 'Expected date, audience size, or strategic objectives…', position: 4 },
 ]
 
+/** An element whose text follows the page language, including later language switches. */
+function translated<K extends keyof HTMLElementTagNameMap>(tag: K, key: string, className = ''): HTMLElementTagNameMap[K] {
+  const node = el(tag, { className, textContent: t(key) } as Partial<HTMLElementTagNameMap[K]>)
+  node.dataset.i18n = key
+  return node
+}
+
 function renderField(field: FormField): HTMLElement {
   const kind = kindOf(field)!
   const id = `f-${field.id}`
-  const mark = field.isRequired ? el('span', { className: 'required', textContent: ' (required)' }) : ''
+  const mark = field.isRequired ? translated('span', 'form.required', 'required') : ''
+  // Only the built-in form has translations; server labels are shown as the server sends them.
+  const local = field.id.startsWith('fallback-')
   const error = el('p', { className: 'error', hidden: true, id: `${id}-error` })
   let input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
   if (kind === 'select') {
-    input = el('select', {}, el('option', { textContent: 'Select…', value: '' }))
+    input = el('select', {}, translated('option', 'form.select'))
     for (const o of [...field.options].sort((a, b) => a.position - b.position)) {
-      input.append(el('option', { textContent: o.label ?? o.value, value: CHOICE_SENDS === 'id' ? o.id : o.value }))
+      const option = el('option', { textContent: o.label ?? o.value, value: CHOICE_SENDS === 'id' ? o.id : o.value })
+      const service = SERVICES.find((s) => s.name.en === o.value)
+      if (local && service) option.dataset.i18n = `service.${SERVICES.indexOf(service)}`
+      input.append(option)
     }
   } else if (kind === 'textarea') input = el('textarea', { rows: 5 })
   else {
@@ -93,11 +105,14 @@ function renderField(field: FormField): HTMLElement {
     if (guess) input.setAttribute('autocomplete', guess)
   }
   input.id = id
-  if (field.placeholder && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) input.placeholder = field.placeholder
+  if (field.placeholder && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) {
+    input.placeholder = field.placeholder
+    if (local) input.dataset.i18nPlaceholder = `ph.${field.id}`
+  }
   input.setAttribute('aria-describedby', error.id)
   if (field.isRequired) input.setAttribute('aria-required', 'true')
   input.addEventListener('change', () => { if (!error.hidden) showProblem(field) })
-  const label = el('label', { htmlFor: id }, labelOf(field), mark)
+  const label = el('label', { htmlFor: id }, local ? translated('span', `field.${field.id}`) : labelOf(field), mark)
   return kind === 'checkbox'
     ? el('div', { className: 'field check' }, input, label, error)
     : el('div', { className: `field ${kind}` }, label, input, error)
@@ -106,7 +121,9 @@ function renderField(field: FormField): HTMLElement {
 function showProblem(field: FormField): boolean {
   const problem = problemWith(field, answerOf(field))
   const error = document.getElementById(`f-${field.id}-error`)!
-  error.textContent = problem ?? ''
+  const key = problem === null ? null : kindOf(field) === 'email' && answerOf(field) !== '' ? 'error.email' : 'error.required'
+  // Keep the detailed wording in English; other languages get the translated general message.
+  error.textContent = key === null ? '' : getStoredLang() === 'en' ? problem : t(key)
   error.hidden = problem === null
   control(field).setAttribute('aria-invalid', String(problem !== null))
   return problem === null
@@ -140,9 +157,10 @@ function showForm(form: SiteForm): void {
   fieldsBox.replaceChildren(...fields.map(renderField))
   const send = $<HTMLButtonElement>('#request-send')
   send.hidden = false
-  send.textContent = 'Send Request'
+  send.dataset.i18n = 'form.send'
   emailNote.hidden = true
   prefill()
+  applyLang(getStoredLang())
   applyAnswers(advisorAnswers)
 }
 
@@ -164,14 +182,15 @@ function showUnavailable(message: string, withFallbackForm = false): void {
   fieldsBox.replaceChildren(...fields.map(renderField))
   const send = $<HTMLButtonElement>('#request-send')
   send.hidden = false
-  send.textContent = 'Submit Brief'
+  send.dataset.i18n = 'form.submit'
   showEmailNote(details === '' ? [] : [['Project details', details]])
   prefill()
+  applyLang(getStoredLang())
   applyAnswers(advisorAnswers)
 }
 
 async function start(): Promise<void> {
-  fieldsBox.replaceChildren(el('p', { className: 'loading', textContent: 'Loading the form…' }))
+  fieldsBox.replaceChildren(el('p', { className: 'loading', textContent: t('form.loading') }))
   status.textContent = ''
   emailNote.hidden = true
   try { showForm(await loadForm()) } catch { showUnavailable('The request form could not load.', true) }
@@ -186,7 +205,7 @@ formElement.addEventListener('submit', (event) => {
   if (fallbackMode) {
     const entries = fields.map((field): readonly [string, string] => [labelOf(field), displayOf(field)])
     emailNote.hidden = true
-    status.replaceChildren('Your email app should open with this request ready to send. If it did not, you can ', emailLink(entries, 'send this request by email'), ' instead.')
+    status.replaceChildren(t('form.opened'), emailLink(entries, t('form.byemail')), '.')
     window.location.href = mailtoHref(CONTACT_EMAIL, entries)
     return
   }
@@ -235,7 +254,9 @@ document.addEventListener('click', (event) => {
   }
   event.preventDefault()
   topic = target.dataset.ask ?? ''
-  advisorInput.value = target.dataset.text ?? `I would like help with ${topic}.`
+  const service = SERVICES.findIndex((s) => s.name.en === topic)
+  advisorInput.value = topic === 'Corporate Events' ? t('ask.event')
+    : t('ask.generic').replace('{topic}', service === -1 ? topic : t(`service.${service}`))
   goTo('#advisor')
   advisorInput.focus({ preventScroll: true })
 })

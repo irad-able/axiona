@@ -21,15 +21,17 @@ export const findService = (text: string): Service | undefined => {
 const isQuestion = (t: string): boolean =>
   /[?؟]/u.test(t) || /^(what|which|how|where|when|who|why|do |does |can |could |is |are |tell me|quels?|quelles?|comment|ou |quand|qui |est[- ]ce|avez|proposez|faites|ما |ماذا|كيف|اين|متي|هل|كم)/u.test(t)
 
-type Topic = 'price' | 'availability' | 'hours' | 'location' | 'contact' | 'process' | 'events' | 'business' | 'services' | 'about' | 'greeting' | 'thanks'
+type Topic = 'planning' | 'price' | 'availability' | 'hours' | 'location' | 'contact' | 'process' | 'events' | 'business' | 'services' | 'about' | 'greeting' | 'thanks'
 
 /** Order matters: the most specific topics come first. `asks` topics only count inside a question. */
 const TOPICS: Array<{ topic: Topic; asks?: boolean; match: RegExp }> = [
   { topic: 'price', match: /\b(prices?|pricing|how much|costs?|quotes?|fees?|budget\?|prix|tarifs?|combien|devis)\b|سعر|اسعار|تكلفه|بكم/u },
+  // A bare "plan an event" names no event yet: ask which one instead of saving it as the brief.
+  { topic: 'planning', match: /^(i (need|want|would like)( help)?( to)? )?(plan(ning)?|organi[sz](e|ing)) (a|an) (corporate )?event[.!]?$|^organiser un evenement( d.entreprise)?[.!]?$|^تنظيم فعاليه( لشركه)?[.!]?$/u },
   { topic: 'availability', asks: true, match: /\b(available|availability|free on|dates?|disponibles?|disponibilite)\b|متاح|موعد/u },
   { topic: 'hours', asks: true, match: /\b(hours|open|opening|horaires?|ouverts?|heures?)\b|ساعات|اوقات|مفتوح|دوام/u },
   { topic: 'location', asks: true, match: /\b(where|located|location|address|based|adresse|situe[es]?|ou etes|ou se trouve)\b|اين|عنوان|مقر/u },
-  { topic: 'contact', asks: true, match: /\b(contact(er)?|phone|telephone|e-?mail|call|reach|joindre|appeler)\b|تواصل معكم|اتصل|هاتف|رقمكم|بريدكم/u },
+  { topic: 'contact', asks: true, match: /\b(contact(er)?|phone|telephone|e-?mail|call|reach|joindre|appeler|coordonnees)\b|معلومات التواصل|تواصل معكم|اتصل|هاتف|رقمكم|بريدكم/u },
   { topic: 'process', asks: true, match: /\b(process|how do(es)? (you|it) work|steps|processus|etapes|comment (ca|vous) (marche|travaillez|fonctionne))\b|كيف تعمل|خطوات|مراحل/u },
   { topic: 'events', asks: true, match: /\b(events?|evenements?)\b|فعاليات/u },
   { topic: 'business', asks: true, match: /\b(business solutions|solutions business|solutions (d.|aux )?entreprises?)\b|حلول الاعمال/u },
@@ -39,12 +41,16 @@ const TOPICS: Array<{ topic: Topic; asks?: boolean; match: RegExp }> = [
   { topic: 'thanks', match: /^\s*(thanks|thank you( very much)?|merci( beaucoup)?|شكرا( جزيلا)?)[\s!.,]*$/u },
 ]
 
+// Isolates the phone number so Arabic text does not reverse its groups.
+const PHONE_RTL = `\u2066${CONTACT.phone}\u2069`
+
 const ANSWERS: Record<Exclude<Topic, 'events' | 'business' | 'services'>, Record<Lang, string>> = {
+  planning: { en: 'Gladly. Which kind of event is it, for how many people, and roughly when?', fr: 'Avec plaisir. Quel type d’événement, pour combien de personnes et vers quelle date ?', ar: 'بكل سرور. ما نوع الفعالية، ولكم شخص، ومتى تقريباً؟' },
   price: { en: `Prices depend on the scope, so I can't quote them here. Send the request form or write to ${CONTACT.email}.`, fr: `Les tarifs dépendent du projet, je ne peux donc pas les indiquer ici. Envoyez le formulaire ou écrivez à ${CONTACT.email}.`, ar: `تعتمد الأسعار على نطاق المشروع، لذلك لا يمكنني تحديدها هنا. أرسل نموذج الطلب أو راسلنا على ${CONTACT.email}.` },
-  availability: { en: `I can't check dates or availability. Please ask the team at ${CONTACT.email} or ${CONTACT.phone}.`, fr: `Je ne peux pas vérifier les dates ni les disponibilités. Contactez l'équipe à ${CONTACT.email} ou au ${CONTACT.phone}.`, ar: `لا يمكنني التحقق من المواعيد. يرجى التواصل مع الفريق على ${CONTACT.email} أو ${CONTACT.phone}.` },
+  availability: { en: `I can't check dates or availability. Please ask the team at ${CONTACT.email} or ${CONTACT.phone}.`, fr: `Je ne peux pas vérifier les dates ni les disponibilités. Contactez l'équipe à ${CONTACT.email} ou au ${CONTACT.phone}.`, ar: `لا يمكنني التحقق من المواعيد. يرجى التواصل مع الفريق على ${CONTACT.email} أو ${PHONE_RTL}.` },
   hours: { en: `We are available Monday to Sunday, ${CONTACT.hours}.`, fr: `Nous sommes disponibles du lundi au dimanche, de ${CONTACT.hours}.`, ar: `نحن متاحون من الاثنين إلى الأحد، ${CONTACT.hours}.` },
   location: { en: `AXIONA Hub is based in ${CONTACT.city}, Algeria.`, fr: `AXIONA Hub est basé à ${CONTACT.city}, en Algérie.`, ar: 'يقع AXIONA Hub في تلمسان، الجزائر.' },
-  contact: { en: `You can reach us at ${CONTACT.email} or ${CONTACT.phone}, Monday to Sunday, ${CONTACT.hours}.`, fr: `Vous pouvez nous joindre à ${CONTACT.email} ou au ${CONTACT.phone}, du lundi au dimanche, ${CONTACT.hours}.`, ar: `يمكنكم التواصل معنا على ${CONTACT.email} أو ${CONTACT.phone}، من الاثنين إلى الأحد، ${CONTACT.hours}.` },
+  contact: { en: `You can reach us at ${CONTACT.email} or ${CONTACT.phone}, Monday to Sunday, ${CONTACT.hours}.`, fr: `Vous pouvez nous joindre à ${CONTACT.email} ou au ${CONTACT.phone}, du lundi au dimanche, ${CONTACT.hours}.`, ar: `يمكنكم التواصل معنا على ${CONTACT.email} أو ${PHONE_RTL}، من الاثنين إلى الأحد، ${CONTACT.hours}.` },
   process: { en: 'We work in four steps: Understand Your Need, Scope & Plan, Deliver & Coordinate, then Wrap Up & Follow Through.', fr: 'Nous travaillons en quatre étapes : comprendre votre besoin, cadrer et planifier, réaliser et coordonner, puis clôturer et assurer le suivi.', ar: 'نعمل على أربع مراحل: فهم احتياجكم، ثم التحديد والتخطيط، ثم التنفيذ والتنسيق، ثم الإنهاء والمتابعة.' },
   about: { en: `AXIONA Hub, in ${CONTACT.city}, Algeria, offers corporate events and business solutions. Ask me about either one.`, fr: `AXIONA Hub, à ${CONTACT.city} en Algérie, propose des événements d'entreprise et des solutions business. Interrogez-moi sur l'un ou l'autre.`, ar: 'يقدم AXIONA Hub في تلمسان بالجزائر فعاليات الشركات وحلول الأعمال. اسألني عن أي منهما.' },
   greeting: { en: 'Hello! Are you planning an event, or looking for a business solution?', fr: 'Bonjour ! Préparez-vous un événement ou cherchez-vous une solution business ?', ar: 'مرحباً! هل تخططون لفعالية أم تبحثون عن حل لأعمالكم؟' },
@@ -109,8 +115,9 @@ export function extractDetails(text: string, expecting: Required | null): FormAn
   const words = text.trim().split(/\s+/u).length
   const onlyAsking = isQuestion(t) || /\b(to know|savoir|information)\b/u.test(t)
   // Sentences that carry contact details do not belong in the brief.
+  const vague = TOPICS.find((x) => x.topic === 'planning')!.match.test(t.trim())
   const brief = text.split(/(?<=[.!?؟])\s+/u).filter((s) => !/@|my name|je m['’]appelle|اسمي|[Ii] work (at|for)/u.test(s)).join(' ').trim()
-  if (brief && !onlyAsking && ((wants && words >= 4) || (service && words >= 4) || (expecting === 'projectBrief' && words >= 3))) {
+  if (brief && !vague && !onlyAsking && ((wants && words >= 4) || (service && words >= 4) || (expecting === 'projectBrief' && words >= 3))) {
     found.projectBrief = brief
   }
   if (service && (found.projectBrief || wants)) found.focusArea = service.name.en
