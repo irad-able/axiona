@@ -5,10 +5,10 @@ import type { AdvisorHooks, AdvisorSession } from './ai-advisor'
 import { CONTACT_EMAIL } from './config'
 import type { Lang } from './i18n'
 
-const TEXT: Record<Lang, { greeting: string; ready: string; wait: string; loading: string; stopped: string; error: string }> = {
-  en: { greeting: 'Hello, I am the AXIONA AI Advisor. Ask about our services, or tell me about your project and I will help fill in the request form.', ready: 'Your messages are processed in your browser. The request is only sent when you send the form.', wait: 'Please wait…', loading: 'You can already ask questions. The AI model is downloading…', stopped: 'Stopped.', error: `Sorry, something went wrong. Please use the form, or email ${CONTACT_EMAIL}.` },
-  fr: { greeting: "Bonjour, je suis le conseiller IA d'AXIONA. Posez vos questions sur nos services ou décrivez votre projet, et je vous aide à remplir le formulaire.", ready: "Vos messages sont traités dans votre navigateur. La demande n'est envoyée que lorsque vous envoyez le formulaire.", wait: 'Veuillez patienter…', loading: 'Vous pouvez déjà poser vos questions. Le modèle d’IA se télécharge…', stopped: 'Arrêté.', error: `Une erreur est survenue. Utilisez le formulaire ou écrivez à ${CONTACT_EMAIL}.` },
-  ar: { greeting: 'مرحباً، أنا مستشار AXIONA الذكي. اسألوني عن خدماتنا أو حدثوني عن مشروعكم وسأساعدكم في تعبئة نموذج الطلب.', ready: 'تُعالج رسائلكم داخل متصفحكم. لا يُرسل الطلب إلا عند إرسال النموذج.', wait: 'يرجى الانتظار…', loading: 'يمكنكم طرح أسئلتكم الآن. يجري تنزيل نموذج الذكاء الاصطناعي…', stopped: 'تم الإيقاف.', error: `حدث خطأ. يرجى استخدام النموذج أو مراسلتنا على ${CONTACT_EMAIL}.` },
+const TEXT: Record<Lang, { greeting: string; wait: string; loading: string; stopped: string; error: string }> = {
+  en: { greeting: 'Hello, I am the AXIONA AI Advisor. Ask about our services, or tell me about your project and I will help fill in the request form.', wait: 'Please wait…', loading: 'You can already ask questions. The AI model is downloading…', stopped: 'Stopped.', error: `Sorry, something went wrong. Please use the form, or email ${CONTACT_EMAIL}.` },
+  fr: { greeting: "Bonjour, je suis le conseiller IA d'AXIONA. Posez vos questions sur nos services ou décrivez votre projet, et je vous aide à remplir le formulaire.", wait: 'Veuillez patienter…', loading: 'Vous pouvez déjà poser vos questions. Le modèle d’IA se télécharge…', stopped: 'Arrêté.', error: `Une erreur est survenue. Utilisez le formulaire ou écrivez à ${CONTACT_EMAIL}.` },
+  ar: { greeting: 'مرحباً، أنا مستشار AXIONA الذكي. اسألوني عن خدماتنا أو حدثوني عن مشروعكم وسأساعدكم في تعبئة نموذج الطلب.', wait: 'يرجى الانتظار…', loading: 'يمكنكم طرح أسئلتكم الآن. يجري تنزيل نموذج الذكاء الاصطناعي…', stopped: 'تم الإيقاف.', error: `حدث خطأ. يرجى استخدام النموذج أو مراسلتنا على ${CONTACT_EMAIL}.` },
 }
 
 export function initAdvisorChat(hooks: Pick<AdvisorHooks, 'fill' | 'onFormComplete'>): void {
@@ -49,7 +49,7 @@ export function initAdvisorChat(hooks: Pick<AdvisorHooks, 'fill' | 'onFormComple
       open.classList.add('ready')
       // Visitors who asked their browser to save data get the instant answers only.
       if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) {
-        void created.loadModel(() => { status.textContent = text().loading }).then(() => { status.textContent = text().ready })
+        void created.loadModel(() => { status.textContent = text().loading }).then(() => { status.textContent = '' })
       }
       return created
     }).catch((error) => {
@@ -64,7 +64,6 @@ export function initAdvisorChat(hooks: Pick<AdvisorHooks, 'fill' | 'onFormComple
     open.setAttribute('aria-expanded', String(value))
     if (!value) return
     if (!messages.childElementCount) addMessage('assistant', text().greeting)
-    status.textContent ||= text().ready
     input.disabled = sendButton.disabled = false
     input.focus({ preventScroll: true })
     getSession().catch((error) => {
@@ -105,7 +104,7 @@ export function initAdvisorChat(hooks: Pick<AdvisorHooks, 'fill' | 'onFormComple
         const advisor = await getSession()
         const reply = await advisor.send(message, () => undefined, current.signal)
         bubble.innerHTML = renderHtml(reply)
-        status.textContent = text().ready
+        status.textContent = ''
       } catch (error) {
         if (!current.signal.aborted) console.error('AI advisor reply failed', error)
         bubble.textContent = current.signal.aborted ? text().stopped : text().error
