@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test test/*.test.ts",
+    "test": "vitest run",
     "package": "npm run build && cd dist && zip -qr ../axiona-site.zip ."
   },
   "dependencies": {
@@ -26,6 +26,7 @@
   "devDependencies": {
     "@types/node": "^24",
     "typescript": "6.0.3",
-    "vite": "^8"
+    "vite": "^8",
+    "vitest": "^5.1.2"
   }
 }

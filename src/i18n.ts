@@ -46,23 +46,23 @@ const DICT: Record<Lang, Record<string, string>> = {
     'footer.motto': 'Penser. Planifier. Grandir.',
   },
   ar: {
-    'logo.tagline': 'فعاليات entreprises et solutions business',
+    'logo.tagline': 'فعاليات الشركات وحلول الأعمال',
     'nav.home': 'الرئيسية',
-    'nav.expertise': 'الخبرة الأساسية',
-    'nav.solutions': 'الحلول business',
-    'nav.process': 'عملنا',
+    'nav.expertise': 'مجالات الخبرة',
+    'nav.solutions': 'حلول الأعمال',
+    'nav.process': 'منهجية عملنا',
     'nav.about': 'من نحن',
     'nav.contact': 'اتصل بنا',
-    'cta.discuss': 'ناقش مشروعك<span aria-hidden="true"> →</span>',
-    'hero.pill': 'فعاليات entreprises et solutions business',
-    'hero.title': 'أبعد من الفعاليات. <span>بناء أثر business.</span>',
-    'hero.lead': 'من الفعاليات والمعارض إلى البحث business والتدريب والهوية brand والحلول digitales.',
-    'hero.explore': 'استكشف خدماتنا<span aria-hidden="true"> →</span>',
-    'hero.talk': 'تحدث إلى AXIONA AI<span aria-hidden="true"> →</span>',
+    'cta.discuss': 'ناقش مشروعك<span aria-hidden="true"> ←</span>',
+    'hero.pill': 'فعاليات الشركات وحلول الأعمال',
+    'hero.title': 'أبعد من الفعاليات. <span>نصنع أثراً لأعمالكم.</span>',
+    'hero.lead': 'من فعاليات الشركات والمعارض إلى أبحاث الأعمال والتدريب والهوية التجارية والحلول الرقمية.',
+    'hero.explore': 'استكشف خدماتنا<span aria-hidden="true"> ←</span>',
+    'hero.talk': 'تحدث إلى مستشار AXIONA الذكي<span aria-hidden="true"> ←</span>',
     'footer.quicklinks': 'روابط سريعة',
-    'footer.contactus': 'اتصل بنا',
+    'footer.contactus': 'تواصل معنا',
     'footer.follow': 'تابعنا',
-    'footer.motto': 'فكر. خطط. انمو.',
+    'footer.motto': 'فكّر. خطّط. انمُ.',
   },
 }
 
@@ -88,7 +88,7 @@ export function applyLang(lang: Lang): void {
   // handle placeholders
   document.querySelectorAll<HTMLElement>('[data-i18n-placeholder]').forEach((node) => {
     const key = node.getAttribute('data-i18n-placeholder')!
-    if (dict[key] !== undefined && node instanceof HTMLInputElement) node.placeholder = dict[key]
+    if (dict[key] !== undefined && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) node.placeholder = dict[key]
   })
   try { localStorage.setItem(STORAGE_KEY, lang) } catch { /* ignore */ }
   const current = document.querySelector<HTMLElement>('.lang-current')

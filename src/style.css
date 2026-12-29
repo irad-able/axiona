@@ -60,7 +60,7 @@ h1 span { display: block; color: var(--light); }
 .lead { max-width: 660px; margin-inline: auto; font-size: 18px; margin-top: 14px; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 30px; }
 
-.advisor { display: grid; grid-template-columns: 210px 1fr; gap: 28px; margin-top: 118px; text-align: left; border: 1.5px solid var(--gold); border-radius: 26px; background: #191714; padding: 26px 32px 28px 16px; scroll-margin-top: 200px; }
+.advisor { display: grid; grid-template-columns: 210px 1fr; gap: 28px; margin-top: 118px; text-align: start; border: 1.5px solid var(--gold); border-radius: 26px; background: #191714; padding: 26px 32px 28px 16px; scroll-margin-top: 200px; }
 .robot { width: 210px; align-self: end; margin-top: -112px; margin-bottom: -28px; }
 .advisor h2 { display: flex; align-items: center; gap: 10px; font-size: 25px; }
 .advisor p { margin-block: 6px 16px; color: #e6e1d8; }
@@ -77,7 +77,7 @@ h1 span { display: block; color: var(--light); }
 .advisor-open:focus-visible { outline: 2px solid var(--light); outline-offset: 2px; }
 /* Visible "model downloaded, chat ready" state on the sparkle icon (set in main.ts once loaded). */
 .advisor-open.ready { border-radius: 99px; box-shadow: inset 0 0 0 2px var(--gold); background: #2a2113; }
-.advisor-open.ready::after { content: ''; position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 99px; background: #4ade80; border: 2px solid #191714; }
+.advisor-open.ready::after { content: ''; position: absolute; top: -3px; inset-inline-end: -3px; width: 11px; height: 11px; border-radius: 99px; background: #4ade80; border: 2px solid #191714; }
 .advisor-open.main-ready { background: var(--gold); }
 .advisor-open.main-ready::after { background: #fff; }
 .advisor-chat { display: grid; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #5b4a30; }
@@ -85,12 +85,14 @@ h1 span { display: block; color: var(--light); }
 .advisor-messages { display: grid; gap: 8px; max-height: 280px; overflow-y: auto; }
 .advisor-messages:empty { display: none; }
 .msg { max-width: 92%; padding: 10px 14px; border-radius: 14px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-.msg.user { justify-self: end; background: var(--gold); color: var(--black); border-bottom-right-radius: 4px; }
-.msg.assistant { justify-self: start; background: #25211b; color: #f2ede3; border: 1px solid #5b4a30; border-bottom-left-radius: 4px; white-space: normal; }
+.msg.user { justify-self: end; background: var(--gold); color: var(--black); border-end-end-radius: 4px; }
+.msg.assistant { justify-self: start; background: #25211b; color: #f2ede3; border: 1px solid #5b4a30; border-end-start-radius: 4px; }
 .msg.assistant :where(p, ul, ol, blockquote, pre) { margin: .3em 0; }
 .msg.assistant > :first-child { margin-top: 0; }
 .msg.assistant > :last-child { margin-bottom: 0; }
-.msg.assistant ul, .msg.assistant ol { padding-left: 1.25em; }
+.msg.assistant ul, .msg.assistant ol { padding-inline-start: 1.25em; list-style: revert; }
+.msg.assistant { white-space: normal; }
+.msg.assistant:empty { display: none; }
 .msg.assistant a { color: var(--gold); text-underline-offset: 2px; }
 .msg.assistant code { font-size: .85em; background: #171410; padding: 1px 5px; border-radius: 5px; }
 .msg.assistant pre { background: #171410; padding: 10px; border-radius: 10px; overflow-x: auto; }
@@ -99,6 +101,7 @@ h1 span { display: block; color: var(--light); }
 .msg.assistant th, .msg.assistant td { border: 1px solid #5b4a30; padding: 4px 8px; }
 .advisor .advisor-status { margin: 0; color: #cfc6b4; font-size: 13.5px; }
 .advisor-chat-form button { flex: none; }
+.advisor-stop[hidden] { display: none; }
 .advisor-stop { padding: 0 16px; border: 1px solid #5b4a30; border-radius: 99px; background: #25211b; color: #fff; font: 500 14px/1.2 'Inter Variable', 'Inter', sans-serif; cursor: pointer; }
 
 .ivory, .white { padding-block: clamp(64px, 8vw, 100px); text-align: center; position: relative; }
@@ -121,11 +124,12 @@ h1 span { display: block; color: var(--light); }
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; margin-top: 66px; counter-reset: n; }
 .steps li { position: relative; background: #fff; border: 1px solid #ecdfc8; border-radius: 20px; padding: 44px 18px 26px; counter-increment: n; }
 .steps li::before { content: '0' counter(n); position: absolute; top: -24px; left: 50%; translate: -50%; width: 48px; height: 48px; border-radius: 50%; background: var(--metal); display: grid; place-items: center; font: 700 16px var(--head); }
-.steps li:not(:last-child)::after { content: ''; position: absolute; right: -19px; top: 50%; width: 9px; height: 9px; border: solid var(--dark); border-width: 2px 2px 0 0; rotate: 45deg; }
+.steps li:not(:last-child)::after { content: ''; position: absolute; inset-inline-end: -19px; top: 50%; width: 9px; height: 9px; border: solid var(--dark); border-width: 2px 2px 0 0; rotate: 45deg; }
+[dir="rtl"] .steps li::after { rotate: -135deg; }
 .steps .icon, .about li .icon { margin-inline: auto; }
 .steps h3, .about h3 { margin-block: 14px 6px; }
 .steps p, .about li p { color: var(--muted); font-size: 15px; }
-.about { padding-block: 0; text-align: left; overflow: hidden; }
+.about { padding-block: 0; text-align: start; overflow: hidden; }
 .about .wrap { display: grid; grid-template-columns: 1fr 1.05fr; column-gap: 56px; row-gap: 34px; align-items: center; padding-block: clamp(64px, 8vw, 100px); }
 .about .wrap > div > p:not(.badge) { margin-block: 16px 24px; color: var(--muted); font-size: 17px; }
 .about .wrap > img { border-radius: 24px; grid-column: 2; grid-row: 1 / 3; width: 100%; height: 100%; min-height: 380px; object-fit: cover; }
@@ -137,12 +141,12 @@ h1 span { display: block; color: var(--light); }
 .cta::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(18 18 18 / .92), rgb(18 18 18 / .62)); }
 .cta h2 { max-width: 640px; margin-inline: auto; }
 
-#request { background: #fff; border: 1px solid #ecdfc8; border-radius: 24px; padding: clamp(20px, 4vw, 40px); margin-top: 36px; text-align: left; }
+#request { background: #fff; border: 1px solid #ecdfc8; border-radius: 24px; padding: clamp(20px, 4vw, 40px); margin-top: 36px; text-align: start; }
 #request-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-.textarea, .check, .select, .notice, .loading { grid-column: 1 / -1; }
+.textarea, .check, .notice, .loading { grid-column: 1 / -1; }
 .field label { display: block; font-weight: 600; font-size: 15px; margin-bottom: 6px; }
 .required { font-weight: 400; color: var(--muted); }
-.field input:not([type=checkbox]), .field select, .field textarea { width: 100%; min-height: 48px; padding: 11px 14px; border: 1px solid #8d8271; border-radius: 12px; font: inherit; color: var(--black); background: #fff; }
+.field input:not([type=checkbox]), .field select, .field textarea { width: 100%; min-height: 50px; padding: 11px 14px; border: 1px solid #8d8271; border-radius: 12px; font: inherit; color: var(--black); background: #fff; }
 .field textarea { resize: vertical; }
 .field [aria-invalid=true] { border-color: #a4211b; }
 .check { display: grid; grid-template-columns: 24px 1fr; gap: 0 12px; align-items: center; }
@@ -191,11 +195,11 @@ footer a:hover { color: var(--light); }
   .lang-switch { padding: 3px 6px; font-size: 11px; min-height: 30px; }
   .nav-toggle { min-height: 34px; min-width: 34px; font-size: 16px; }
   .header-actions { gap: 6px; flex-shrink: 1; min-width: 0; }
-  .header-cta { flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; max-width: 100px; }
   .advisor { grid-template-columns: 1fr; padding: 0 18px 22px; margin-top: 60px; gap: 14px; }
   .robot { width: 120px; margin: -40px auto 0; }
   .events { grid-template-columns: 1fr 1fr; gap: 12px; }
   .cards, .steps, .about ul, #request-fields, footer .wrap:first-child { grid-template-columns: 1fr; }
   .lead { font-size: 17px; }
 }
+@media (max-width: 480px) { .header-cta { display: none; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
