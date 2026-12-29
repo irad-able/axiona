@@ -39,10 +39,11 @@ header nav { display: flex; gap: clamp(12px, 1.7vw, 26px); }
 header nav a { font: 500 14.5px/1 var(--head); flex: none; padding: 15px 0; border-bottom: 2px solid transparent; white-space: nowrap; }
 header nav a:hover { border-color: var(--gold); color: var(--light); }
 
-.header-actions { display: flex; align-items: center; gap: 12px; flex: none; position: relative; }
+.header-actions { display: flex; align-items: center; gap: 12px; flex: none; }
+.lang-picker { position: relative; }
 .lang-switch { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 6px 12px; border: 1px solid #5b4a30; border-radius: 999px; background: #25211b; color: #fff; font: 600 13px/1 var(--head); cursor: pointer; }
 .lang-switch:hover { border-color: var(--light); }
-.lang-menu { position: absolute; top: 48px; inset-inline-end: 0; z-index: 20; min-width: 140px; padding: 6px; border: 1px solid #5b4a30; border-radius: 12px; background: #191714; box-shadow: 0 10px 30px rgb(0 0 0 / .4); }
+.lang-menu { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 20; min-width: 140px; padding: 6px; border: 1px solid #5b4a30; border-radius: 12px; background: #191714; box-shadow: 0 10px 30px rgb(0 0 0 / .4); }
 .lang-menu li { list-style: none; }
 .lang-menu button { width: 100%; text-align: start; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: #fff; font: 500 14px/1.2 var(--head); cursor: pointer; }
 .lang-menu button:hover { background: #25211b; color: var(--light); }
