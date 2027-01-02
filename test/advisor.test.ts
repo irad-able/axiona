@@ -59,16 +59,52 @@ describe('model output checks', () => {
 })
 
 describe('conversation without a model', () => {
-  it('collects the three required items and reports completion once', async () => {
+  it('runs the six-step diagnostic flow and dispatches once, only after confirmation', async () => {
     const filled: Record<string, string> = {}
+    const sent: string[] = []
     let done = 0
-    const s = createAdvisorSession({ fill: (a) => { Object.assign(filled, a); return Object.keys(a) }, onFormComplete: () => done++ })
+    const s = createAdvisorSession({
+      fill: (a) => { Object.assign(filled, a); return Object.keys(a) },
+      onFormComplete: () => done++,
+      dispatch: (snapshot) => { sent.push(snapshot) },
+    })
     const say = (t: string) => s.send(t, () => {})
-    expect(await say('We want to organize a product launch in Oran')).toContain('full name')
-    expect(await say('Sara Haddad')).toContain('work email')
-    expect(await say('sara@acme.dz')).toContain('review the form')
-    expect(await say('thanks')).toContain('welcome')
-    expect(filled).toMatchObject({ fullName: 'Sara Haddad', workEmail: 'sara@acme.dz', focusArea: 'Product Launches & Inaugurations', projectBrief: 'We want to organize a product launch in Oran' })
+    // Step 1-2: identify the service, then its checklist only.
+    expect(await say('We want to organize a product launch in Oran for 200 people')).toContain('Technical Fiche')
+    // Step 3: recommend only the missing items.
+    const recommend = await say('prepared: 1, 2')
+    expect(recommend).toContain('Based on your answers, you currently need')
+    expect(recommend).toContain('Sponsorship')
+    expect(await say('maybe')).toContain('reply "yes"')
+    // Step 4: contact details, phone optional.
+    expect(await say('yes')).toContain('full name')
+    expect(await say('Sara Haddad')).toContain('email address')
+    expect(await say('sara@acme.dz')).toContain('optional')
+    // Step 5: Brief Snapshot and confirmation question; nothing sent yet.
+    const snapshot = await say('skip')
+    expect(snapshot).toContain('Sara Haddad')
+    expect(snapshot).toContain('Do you confirm these details')
+    expect(sent).toEqual([])
+    expect(await say('perhaps')).toContain('reply "yes" to confirm')
+    expect(sent).toEqual([])
+    // Step 6: explicit confirmation dispatches exactly once.
+    expect(await say('yes')).toContain('email app')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toContain('Sara Haddad')
+    expect(sent[0]).toContain('Missing — AXIONA services needed')
+    expect(await say('yes')).toContain('already prepared for sending')
+    expect(sent).toHaveLength(1)
+    expect(filled).toMatchObject({ fullName: 'Sara Haddad', workEmail: 'sara@acme.dz', focusArea: 'Product Launches & Inaugurations' })
+    expect(filled.projectBrief).toContain('We want to organize a product launch in Oran')
     expect(done).toBe(1)
+  })
+  it('keeps contact details given early and skips asking for them again', async () => {
+    const s = createAdvisorSession({ fill: () => ['x'] })
+    const say = (t: string) => s.send(t, () => {})
+    await say('My name is Sara Haddad, my email is sara@acme.dz. We want to organize a conference for 200 people')
+    await say('all prepared')
+    const reply = await say('yes')
+    expect(reply).toContain('phone number')
+    expect(reply).not.toContain('full name')
   })
 })

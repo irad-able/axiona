@@ -10,6 +10,7 @@ import { CONTACT_EMAIL, LINKS } from './config'
 import { applyLang, getStoredLang, initLang, t } from './i18n'
 import { CHOICE_SENDS, kindOf, labelOf, mailtoHref, matchOption, problemWith, sortFields, toCells } from './form-model'
 import { SERVICES } from './knowledge'
+import { categoryOf, snapshotEntries } from './workflow'
 import './style.css'
 
 const $ = <T extends HTMLElement>(selector: string): T => document.querySelector<T>(selector)!
@@ -232,17 +233,6 @@ const goTo = (selector: string): void => {
   $(selector).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
 
-/** Scrolls to the contact form and focuses the next required field that is still empty. */
-function scrollToForm(): void {
-  goTo('#contact')
-  const next = fields.find((f) => {
-    if (!f.isRequired) return false
-    const answer = answerOf(f)
-    return typeof answer === 'boolean' ? !answer : answer.trim() === ''
-  })
-  ;(next ? control(next) : $('#request-send')).focus({ preventScroll: true })
-}
-
 document.addEventListener('click', (event) => {
   const target = (event.target as Element).closest<HTMLElement>('[data-ask], #advisor-more')
   if (!target) return
@@ -289,6 +279,7 @@ function applyAnswers(answers: FormAnswers): string[] {
   }
   set(fields.find((f) => kindOf(f) === 'text' && /name/iu.test(labelOf(f)) && !isOrg(f)), answers.fullName)
   set(fields.find((f) => kindOf(f) === 'email'), answers.workEmail)
+  set(fields.find((f) => kindOf(f) === 'tel'), answers.phone)
   set(fields.find((f) => kindOf(f) === 'text' && isOrg(f)), answers.organization)
   set(fields.find((f) => kindOf(f) === 'textarea'), answers.projectBrief)
   const select = fields.find((f) => kindOf(f) === 'select')
@@ -355,4 +346,16 @@ initLang()
 
 void start()
 
-initAdvisorChat({ fill: applyAnswers, onFormComplete: scrollToForm })
+/**
+ * Step 6 dispatch: opens the visitor's mail app with the confirmed Brief
+ * Snapshot addressed to AXIONA. Nothing is sent by the site itself; swapping
+ * this for the Iradable form submission later leaves the chat unchanged.
+ */
+function dispatchSnapshot(state: Parameters<NonNullable<import('./ai-advisor').AdvisorHooks['dispatch']>>[1]): void {
+  const entries = snapshotEntries(state, getStoredLang())
+  const category = categoryOf(state)
+  const subject = `AXIONA project request${category ? ` — ${category.name[getStoredLang()]}` : ''}`
+  window.location.href = mailtoHref(CONTACT_EMAIL, entries, subject)
+}
+
+initAdvisorChat({ fill: applyAnswers, onFormComplete: () => prefill(), dispatch: (_snapshot, state) => dispatchSnapshot(state) })

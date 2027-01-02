@@ -3,7 +3,23 @@ import type { FormAnswers } from './advisor-text'
 import type { Lang } from './i18n'
 import { CONTACT, SERVICES, listOf, normalize, type Service } from './knowledge'
 
-export type Required = 'fullName' | 'workEmail' | 'projectBrief'
+export type Required = 'fullName' | 'workEmail' | 'phone' | 'projectBrief'
+
+/** Arabic-Indic and Persian digits become Latin, so numbers and phones parse in any script. */
+export const latinDigits = (text: string): string =>
+  text.replace(/[\u0660-\u0669]/gu, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[\u06f0-\u06f9]/gu, (d) => String(d.charCodeAt(0) - 0x6f0))
+
+/** A phone number as the visitor wrote it: 9-15 digits, optionally grouped or international. */
+export function findPhone(text: string): string | undefined {
+  const t = latinDigits(text)
+  for (const m of t.matchAll(/\+?\d[\d\s-]*/gu)) {
+    const digits = m[0].replace(/\D/gu, '')
+    // A date or capacity separates into short runs; a phone is one long run of digit groups.
+    if (digits.length < 9 || digits.length > 15) continue
+    return m[0].trim()
+  }
+  return undefined
+}
 
 export function detectLang(text: string, fallback: Lang): Lang {
   const t = normalize(text.replace(/\S+@\S+/gu, ''))
@@ -97,6 +113,8 @@ export function extractDetails(text: string, expecting: Required | null): FormAn
   const found: FormAnswers = {}
   const email = text.match(/[\p{L}\d._%+-]+@[\p{L}\d.-]+\.\p{L}{2,}/u)?.[0]
   if (email) found.workEmail = email
+  const phone = findPhone(text)
+  if (phone) found.phone = phone
 
   const named = text.match(new RegExp(String.raw`(?:[Mm]y name is|[Ii] am called|[Jj]e m['’]appelle|[Mm]on nom est|اسمي)\s+${NAME}`, 'u'))
     ?? text.match(new RegExp(String.raw`(?:\bI am|\bI'm|\bI’m|[Jj]e suis)\s+(\p{Lu}[\p{Ll}'’-]+(?: \p{Lu}[\p{L}'’-]+){1,2})`, 'u'))
@@ -116,7 +134,7 @@ export function extractDetails(text: string, expecting: Required | null): FormAn
   const onlyAsking = isQuestion(t) || /\b(to know|savoir|information)\b/u.test(t)
   // Sentences that carry contact details do not belong in the brief.
   const vague = TOPICS.find((x) => x.topic === 'planning')!.match.test(t.trim())
-  const brief = text.split(/(?<=[.!?؟])\s+/u).filter((s) => !/@|my name|je m['’]appelle|اسمي|[Ii] work (at|for)/u.test(s)).join(' ').trim()
+  const brief = text.split(/(?<=[.!?؟])\s+/u).filter((s) => !/@|my name|je m['’]appelle|اسمي|[Ii] work (at|for)/u.test(s) && !findPhone(s)).join(' ').trim()
   if (brief && !vague && !onlyAsking && ((wants && words >= 4) || (service && words >= 4) || (expecting === 'projectBrief' && words >= 3))) {
     found.projectBrief = brief
   }

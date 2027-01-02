@@ -15,6 +15,8 @@ export const CONTACT_EMAIL: string = import.meta.env.VITE_CONTACT_EMAIL || 'cont
  * weights (Mike0021/Ternary-Bonsai-2-2B-text-ONNX, converted from prism-ml's
  * MLX pack and validated against PrismML's llama.cpp fork; Apache-2.0).
  * Set VITE_AI_MODEL_ID to any other Transformers.js ONNX repo to swap models.
+ * The six-step diagnostic flow itself is deterministic code (src/workflow.ts)
+ * and needs no model; these models only answer open questions outside it.
  */
 export const AI_MODEL_ID: string = import.meta.env.VITE_AI_MODEL_ID || 'Mike0021/Ternary-Bonsai-2-2B-text-ONNX'
 /** ONNX weight dtype to load for AI_MODEL_ID. Bonsai's conversion is stored as `q2f16` (2-bit codes with fp16 scales). */

@@ -39,12 +39,21 @@ const start = async () => {
 describe('small to large handoff', () => {
   it('uses the small model first, then only the large one', async () => {
     const { say, loading } = await start()
-    expect(await say('hello')).toBe('reply from the small model')
-    expect(await say('Could this suit a charity?')).toBe('reply from the small model')
+    // The workflow answers itself; the model only steps in for open questions.
+    expect(await say('hello')).toContain('Welcome to AXIONA Hub')
+    expect(await say('Could this suit a charity?')).toContain('reply from the small model')
     expect(await say('Where are you located?')).toContain('Tlemcen')
     expect(await say('bonjour')).toContain('Bonjour !')
     gate.openMain(); await loading
-    expect(await say('hello')).toBe('reply from the large model')
+    // Drive the deterministic flow to the end, then ask an open question there.
+    await say('We want to organize a product launch in Oran for 200 people')
+    await say('all prepared')
+    await say('yes')
+    await say('Sara Haddad')
+    await say('sara@acme.dz')
+    await say('skip')
+    await say('yes')
+    expect(await say('Could this suit a charity?')).toBe('reply from the large model')
     expect(gate.terminated).toEqual(['small'])
   })
   it('keeps the small model if the large one fails to answer', async () => {
@@ -52,7 +61,7 @@ describe('small to large handoff', () => {
     gate.openMain(); await loading
     gate.failMain = true
     await say('Could this suit a charity?')
-    expect(await say('Could this suit a school?')).toBe('reply from the small model')
+    expect(await say('Could this suit a school?')).toContain('reply from the small model')
     gate.failMain = false
   })
 })

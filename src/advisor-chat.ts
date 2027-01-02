@@ -6,12 +6,12 @@ import { CONTACT_EMAIL } from './config'
 import type { Lang } from './i18n'
 
 const TEXT: Record<Lang, { greeting: string; wait: string; loading: string; stopped: string; error: string }> = {
-  en: { greeting: 'Hello, I am the AXIONA AI Advisor. Ask about our services, or tell me about your project and I will help fill in the request form.', wait: 'Please wait…', loading: 'You can already ask questions. The AI model is downloading…', stopped: 'Stopped.', error: `Sorry, something went wrong. Please use the form, or email ${CONTACT_EMAIL}.` },
-  fr: { greeting: "Bonjour, je suis le conseiller IA d'AXIONA. Posez vos questions sur nos services ou décrivez votre projet, et je vous aide à remplir le formulaire.", wait: 'Veuillez patienter…', loading: 'Vous pouvez déjà poser vos questions. Le modèle d’IA se télécharge…', stopped: 'Arrêté.', error: `Une erreur est survenue. Utilisez le formulaire ou écrivez à ${CONTACT_EMAIL}.` },
-  ar: { greeting: 'مرحباً، أنا مستشار AXIONA الذكي. اسألوني عن خدماتنا أو حدثوني عن مشروعكم وسأساعدكم في تعبئة نموذج الطلب.', wait: 'يرجى الانتظار…', loading: 'يمكنكم طرح أسئلتكم الآن. يجري تنزيل نموذج الذكاء الاصطناعي…', stopped: 'تم الإيقاف.', error: `حدث خطأ. يرجى استخدام النموذج أو مراسلتنا على ${CONTACT_EMAIL}.` },
+  en: { greeting: 'Hello, I am the AXIONA AI Advisor. Tell me what you need — event, project, marketing, digital or training — and I will check which documents you already have, suggest the services you still need, and prepare a summary for our team once you confirm it.', wait: 'Please wait…', loading: 'You can already use the checklist. The AI model is downloading in the background…', stopped: 'Stopped.', error: `Sorry, something went wrong. Please use the form, or email ${CONTACT_EMAIL}.` },
+  fr: { greeting: "Bonjour, je suis le conseiller IA d'AXIONA. Dites-moi votre besoin — événement, projet, marketing, digital ou formation — et je vérifie les documents déjà prêts, propose les services restants, puis prépare un résumé pour notre équipe une fois confirmé.", wait: 'Veuillez patienter…', loading: 'Vous pouvez déjà utiliser la checklist. Le modèle d’IA se télécharge en arrière-plan…', stopped: 'Arrêté.', error: `Une erreur est survenue. Utilisez le formulaire ou écrivez à ${CONTACT_EMAIL}.` },
+  ar: { greeting: 'مرحباً، أنا مستشار AXIONA الذكي. أخبروني بما تحتاجونه — فعالية، مشروع، تسويق، حل رقمي أو تدريب — وسأتحقق من الملفات الجاهزة لديكم، وأقترح الخدمات الناقصة، ثم أجهز ملخصًا لفريقنا بعد تأكيدكم.', wait: 'يرجى الانتظار…', loading: 'يمكنكم استخدام قائمة الملفات الآن. يجري تنزيل نموذج الذكاء الاصطناعي في الخلفية…', stopped: 'تم الإيقاف.', error: `حدث خطأ. يرجى استخدام النموذج أو مراسلتنا على ${CONTACT_EMAIL}.` },
 }
 
-export function initAdvisorChat(hooks: Pick<AdvisorHooks, 'fill' | 'onFormComplete'>): void {
+export function initAdvisorChat(hooks: Pick<AdvisorHooks, 'fill' | 'onFormComplete' | 'dispatch'>): void {
   const $ = <T extends HTMLElement>(selector: string): T => document.querySelector<T>(selector)!
   const open = $<HTMLButtonElement>('#advisor-open')
   const panel = $('#advisor-chat')

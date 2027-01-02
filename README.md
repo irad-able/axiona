@@ -66,13 +66,18 @@ Notes:
 
 ## The AI Advisor
 
-Clicking the sparkle icon (or "Talk to AXIONA AI") opens a chat that runs in the visitor's browser.
+Clicking the sparkle icon (or "Talk to AXIONA AI") opens a chat that runs in the visitor's browser. It follows the six-step diagnostic flow from the AXIONA advisor specification, as a deterministic state machine in `src/workflow.ts` — the model never drives the steps, so the whole flow works in English, French and Arabic with no download at all:
 
-- Questions about services, contact, hours, location, process, prices and dates are answered from `src/knowledge.ts` and `src/intents.ts`, in English, French and Arabic. No model is involved.
-- Name, email, organization and project details are read from the visitor's own words and written into the form, without replacing what they typed.
-- Other messages go to a model. Chrome's built-in AI is used when available (not for Arabic). Otherwise SmolLM2-135M opens the conversation (English only) and Bonsai takes over once downloaded. A cached Bonsai loads directly.
-- Models download when the chat is first opened, and not at all when the browser asks to save data.
-- A model reply is discarded if it contains a number, email or link that is neither on the site nor in the visitor's message.
+1. Identify the service (the site's 12 services are mapped under the 5 specification categories in `src/knowledge.ts`, each with its checklist of documents) and the basics: concept, field, wilaya/location, capacity, approximate date.
+2. Present only that category's checklist; the visitor answers by number ("prepared: 1, 3"), "all/none", or by naming items.
+3. Recommend only the AXIONA services matching the missing items; the visitor agrees, corrects an item, or adds a requirement.
+4. Collect full name, email and optional phone (skipped when already given).
+5. Present the Brief Snapshot and ask for confirmation.
+6. Only on explicit confirmation ("yes", "موافق", "أرسل"…), open the visitor's mail app with the confirmed snapshot addressed to `contact@axiona-hub.com`. The site sends no mail itself; replacing the `dispatch` hook in `src/main.ts` with the Iradable form submission makes step 6 fully automatic once the production API is public.
+
+Questions about services, contact, hours, location, process, prices and dates are answered from `src/knowledge.ts` and `src/intents.ts` at any step without advancing it, and a question about a checklist item is answered with that item's simplified description. Name, email, phone, organization and project details are read from the visitor's own words and written into the form, without replacing what they typed.
+
+Open-ended messages outside the flow go to a model. Chrome's built-in AI is used when available (not for Arabic). Otherwise SmolLM2-135M opens the conversation (English only) and Bonsai takes over once downloaded. A cached Bonsai loads directly. Models download when the chat is first opened, and not at all when the browser asks to save data. A model reply is discarded if it contains a number, email or link that is neither on the site nor stated by the visitor.
 
 Model ids can be changed with `VITE_AI_MODEL_ID`, `VITE_AI_MODEL_DTYPE`, `VITE_FAST_MODEL_ID` and `VITE_FAST_MODEL_DTYPE`.
 

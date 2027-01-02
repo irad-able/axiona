@@ -52,8 +52,7 @@ export function sortFields(fields: readonly FormField[]): FormField[] {
  * visitor's own mail client with subject and body already filled in; nothing is sent by the site.
  * Empty answers are left out.
  */
-export function mailtoHref(email: string, entries: ReadonlyArray<readonly [label: string, value: string]>): string {
-  const subject = 'AXIONA project request'
+export function mailtoHref(email: string, entries: ReadonlyArray<readonly [label: string, value: string]>, subject = 'AXIONA project request'): string {
   const body = entries.filter(([, value]) => value.trim() !== '').map(([label, value]) => `${label}: ${value}`).join('\n')
   return `mailto:${email}?subject=${encodeURIComponent(subject)}${body === '' ? '' : `&body=${encodeURIComponent(body)}`}`
 }
